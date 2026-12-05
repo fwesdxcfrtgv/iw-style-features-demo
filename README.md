@@ -17,11 +17,11 @@ This is **not** the real feature. It runs entirely in the browser using invented
 | Where | What's new |
 |---|---|
 | **Menu** → *Community styles* | New menu item |
-| `#/styles`: **Community Styles** | Browse, search, sort, filter by model or tags, switch the sample scene, like, add to library, open read-only details |
+| `#/styles`: **Community Styles** | Browse, search, sort, filter by model or tags, switch the sample scene, like, add to library, open read-only details. Page navigation at the top and bottom (copied from the world browser) with 20 / 40 / 60 / 80 / 100 per page |
 | `#/my-styles`: **Your Community Styles** | Your published styles: Update, Edit Tags, Share, Delete, Stats |
-| **Image Style** dialog (*View or edit your styles*) | New *Community styles* and *Style Bulk Tester* buttons, a new **Imported styles** group, version numbers, a ↑ arrow when an author has updated a style |
-| **Edit style** dialog | Version field, Tags, "Based on…" attribution, a Publishing section, the update-or-copy question when you save a published style |
-| `#/tester`: **Style Bulk Tester** | The whole page is new |
+| **Image Style** dialog (*View or edit your styles*) | New *Community styles* and *Style Bulk Tester* buttons, a new **Imported styles** group, version numbers, a ↑ arrow when an author has updated a style, and a **Top community styles** group (the top 10, for all models or the selected one) |
+| **Edit style** dialog | Version field, Tags, "Edited style based on…" attribution under the author, a Publishing section, the update-or-copy question when you save a published style. The site's five existing filters are reproduced, with drag-to-reorder |
+| `#/tester`: **Style Bulk Tester** | The whole page is new, including 1–5 images per style with ‹ › arrows on each tile and Previous / Next image in the enlarged view |
 
 New UI carries a gold **NEW** badge so reviewers can spot it. The badge is for the demo only.
 
@@ -29,6 +29,7 @@ New UI carries a gold **NEW** badge so reviewers can spot it. The badge is for t
 
 | Real (taken from the site) | Faked for the demo |
 |---|---|
+| The five post-generation filters and their wording | About 1,240 generated "filler" styles, so the page navigation has something to page through (`FILLER_COUNT` in `js/data.js`) |
 | Layout and behaviour of the Image Style picker, preview and editor | All styles, authors, likes, adds, world counts and stats (`js/data.js`) |
 | Colours, fonts and card styling (from the site's theme CSS) | Generating pictures. Previews and Tester results reuse existing images or show a placeholder card |
 | 23 official style thumbnails, the logo and example-world pictures | Credits. The counter goes down, but nothing is charged |
@@ -40,7 +41,7 @@ Anything on the site that isn't part of this feature (Play, Load game, Settings�
 
 - Style sample pictures go in `assets/style-images/`. See the README there for the naming format.
 - Style details go in `data-template/styles_template.csv`, one row per style. The row number matches the image file's number.
-- The 5 Bulk Tester pictures go in `assets/tester-images/` as `01.png`–`05.png`.
+- The Bulk Tester pictures go in `assets/tester-images/` as `01.png`–`05.png`. Extra pictures per style are `01-2.png` … `01-5.png`.
 
 ## For the site's developers
 

@@ -294,3 +294,79 @@ span.stat { cursor: help; }
   .req { grid-template-columns: 1fr; }
   .page-title { font-size: 30px; }
 }
+
+/* ── Round 2 additions ───────────────────────────────────────────────────── */
+
+/* Attribution under the "by" line (two lines). */
+.based-on { margin-top: 4px; line-height: 1.35; }
+.based-on .bo1 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--gold); }
+.based-on .bo1 i { margin-right: 6px; }
+.based-on .bo2 { font-size: 13.5px; }
+.based-on .bo-author { color: var(--gold-text); }
+.ed-byline { font-size: 14px; color: var(--on-variant); margin: -4px 0 12px; }
+.ed-byline > b { color: var(--gold-text); }
+
+/* Filters (all five, as on the site). */
+.filter-card .fname { font-weight: 500; }
+.filter-card .fdesc { font-size: 13px; color: var(--on-variant); margin: 6px 0 2px 30px; }
+.filter-card.ro .fdesc { margin-left: 0; }
+.filter-card.ro .frow { margin-left: 0; }
+.filter-card .grip { cursor: grab; padding: 4px; margin: -4px; }
+.filter-card .grip:hover { color: var(--primary); }
+.filter-card.dragging { opacity: .45; }
+.filter-card.drop-before { box-shadow: 0 -3px 0 var(--primary); }
+.filter-card.drop-after { box-shadow: 0 3px 0 var(--primary); }
+.fseg { display: flex; gap: 6px; margin: 8px 0 2px 30px; }
+.filter-card.ro .fseg { margin-left: 0; }
+.fseg .seg {
+  font-family: var(--ui-font); font-size: 13.5px; padding: 3px 12px; border-radius: 7px; cursor: pointer;
+  background: transparent; color: var(--body); border: 1px solid rgba(147, 143, 153, 0.45);
+}
+.fseg .seg.on { background: rgba(208, 188, 255, 0.16); border-color: var(--primary); color: var(--primary); }
+.fseg .seg[disabled] { cursor: default; }
+.add-filter[disabled] { opacity: .4; cursor: default; }
+.pop-menu.filter-menu { width: 340px; }
+.pop-menu .pm.pm-desc { display: block; white-space: normal; padding: 8px 14px; }
+.pm-desc .pm-t { font-size: 14.5px; color: var(--body); }
+.pm-desc .pm-d { font-size: 12px; color: var(--on-variant); margin-top: 2px; line-height: 1.4; }
+
+/* Community Styles pager (copies the world browser's). */
+.cs-pager {
+  display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px 6px;
+  margin: 26px 0 12px; font-family: var(--ui-font); font-size: 15.5px; color: var(--body);
+}
+.cs-pager.bottom { margin: 18px 0 0; }
+.cs-pager:empty { display: none; }
+.pg-range { margin-right: 14px; }
+.pg-size { display: flex; align-items: center; gap: 4px; margin-right: 8px; }
+.pg-size select {
+  background: var(--field); color: var(--body); border: 1px solid var(--field-edge); border-radius: 4px;
+  font-family: var(--ui-font); font-size: 14px; padding: 1px 2px;
+}
+.pg-btn { background: none; border: 0; padding: 2px 4px; color: var(--primary); font-family: var(--ui-font); font-size: 15.5px; cursor: pointer; }
+.pg-btn:hover { text-decoration: underline; }
+.pg-btn.active { color: var(--gold); cursor: default; text-decoration: none; }
+
+/* Bulk Tester: images per style. */
+.img-flip { display: flex; align-items: center; justify-content: center; gap: 6px; height: 22px; margin-top: 5px; font-size: 12px; color: var(--helper); }
+.img-flip button {
+  width: 22px; height: 20px; border-radius: 5px; border: 1px solid rgba(208, 188, 255, 0.35);
+  background: rgba(15, 18, 30, 0.8); color: var(--primary); cursor: pointer; font-size: 10px;
+}
+.img-flip button:hover { background: rgba(208, 188, 255, 0.18); }
+.img-flip + .slot-name { margin-top: 2px; }
+.lb-images { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 8px; font-size: 14px; color: var(--on-variant); }
+.lb-images[hidden] { display: none; }
+
+/* Picker: Top community styles. */
+.rank-badge {
+  position: absolute; left: 6px; top: 6px; font-family: var(--ui-font); font-size: 11.5px; font-weight: 700;
+  padding: 1px 7px; border-radius: 10px; color: #1a1406; background: var(--gold);
+}
+.mini-badge.in-lib { left: auto; right: 6px; top: auto; bottom: 6px; color: var(--green); border-color: rgba(90, 209, 122, 0.6); }
+.top-stats { opacity: .65; }
+.top-stats i { font-size: 10px; }
+.top-more { font-size: 13px; color: var(--helper); margin: 2px 0 10px; }
+.top-more a { color: var(--primary); cursor: pointer; }
+/* Keep the whole enlarged view (and its image buttons) inside the window. */
+.modal.lightbox .preview-stage .frame { width: min(100%, 560px, calc((100vh - 250px) * 0.75)); }

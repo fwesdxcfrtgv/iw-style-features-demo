@@ -17,6 +17,11 @@
      ♥ likes (click to like), + adds (click to add to your library), and a
      globe for how many worlds use it as their default style (read-only).
 
+   • Page navigation (top and bottom) copies the world browser's pager:
+     "1-20 of 1,267   Page Size [20]   Prev 1 2 3 4 5 Next". Page sizes are
+     20 / 40 / 60 / 80 / 100. Any change to search, sort or filters goes
+     back to page 1. On the site, paging would be done by the server query.
+
    #help FAKED HERE
    • "Trending" is a stored number per style. On the site it would be
      something like likes + adds over the last 7 days, decayed by age.
@@ -37,7 +42,27 @@
     { id: 'liked-mine', label: 'Liked', help: 'Only the styles you’ve liked.' },
   ];
 
-  var view = { search: '', sort: 'trending', model: 'all', tags: [], hideEdited: false, sample: 'Knight', tagsOpen: false };
+  var view = { search: '', sort: 'trending', model: 'all', tags: [], hideEdited: false, sample: 'Knight', tagsOpen: false, page: 1, perPage: 20 };
+  var PAGE_SIZES = [20, 40, 60, 80, 100];
+
+  // The world browser's pager: range, page size, Prev, a window of 5 page
+  // numbers around the current page, Next. Prev/Next hide when unusable.
+  function pagerHtml(total) {
+    var pages = Math.max(1, Math.ceil(total / view.perPage));
+    var from = total ? (view.page - 1) * view.perPage + 1 : 0;
+    var to = Math.min(total, view.page * view.perPage);
+    var start = Math.max(1, Math.min(view.page - 2, pages - 4));
+    var end = Math.min(pages, start + 4);
+    var nums = '';
+    for (var n = start; n <= end; n++) nums += '<button class="pg-btn' + (n === view.page ? ' active' : '') + '" data-page="' + n + '">' + n + '</button>';
+    return '<span class="pg-range">' + IW.fmtNum(from) + '-' + IW.fmtNum(to) + ' of ' + IW.fmtNum(total) + '</span>' +
+      '<label class="pg-size">Page Size <select class="pg-size-sel">' + PAGE_SIZES.map(function (z) {
+        return '<option' + (z === view.perPage ? ' selected' : '') + '>' + z + '</option>';
+      }).join('') + '</select></label>' +
+      (view.page > 1 ? '<button class="pg-btn" data-page="' + (view.page - 1) + '">Prev</button>' : '') +
+      nums +
+      (view.page < pages ? '<button class="pg-btn" data-page="' + (view.page + 1) + '">Next</button>' : '');
+  }
 
   function results() {
     var q = view.search.trim().toLowerCase();
@@ -72,7 +97,7 @@
         (mine ? '<span class="mine-on-pic">Yours</span>' : '') + '</div>' +
       '<div class="cs-name open-view">' + esc(s.name) + ' <span class="cs-model">(' + IW.modelById(s.model).name + ')</span></div>' +
       '<div class="cs-by">by <b>' + esc(s.author) + '</b>' +
-        (s.basedOn ? ' <span class="edited-ico" title="Edited style — based on “' + esc(s.basedOn.name) + '” by ' + esc(s.basedOn.author) + '"><i class="fa-solid fa-code-branch"></i></span>' : '') + '</div>' +
+        (s.basedOn ? ' <span class="edited-ico" title="Edited style based on “' + esc(s.basedOn.name) + '” by ' + esc(s.basedOn.author) + '"><i class="fa-solid fa-code-branch"></i></span>' : '') + '</div>' +
       '<div class="stat-bar">' +
         '<button class="stat like' + (s.liked ? ' on' : '') + '" title="' + (s.liked ? 'Unlike' : 'Like') + '"><i class="fa-' + (s.liked ? 'solid' : 'regular') + ' fa-heart"></i><span>' + IW.fmtNum(s.likes) + '</span></button>' +
         '<button class="stat add' + (inLib ? ' on' : '') + '"' + (mine ? ' disabled' : '') + ' title="' + (mine ? 'Your own style' : inLib ? 'In your styles — click to remove' : 'Add to your styles') + '"><i class="fa-solid ' + (inLib ? 'fa-check' : 'fa-plus') + '"></i><span>' + IW.fmtNum(s.adds) + '</span></button>' +
@@ -107,8 +132,9 @@
           '<div class="tags-toggle"><i class="fa-solid fa-caret-right"></i> Filter by tags <span class="tag-count"></span></div>' +
           '<div class="tag-filter-box" hidden></div>' +
         '</div>' +
-        '<div class="cs-count"></div>' +
+        '<div class="cs-pager top"></div>' +
         '<div class="cs-grid"></div>' +
+        '<div class="cs-pager bottom"></div>' +
         '</div>';
       wire(root);
     },
@@ -121,8 +147,29 @@
       IW.$('.sort-help', root).innerHTML = esc(s.help) + ' <i class="fa-solid fa-circle-info"></i>';
       IW.$('.sv', root).textContent = view.sample;
       IW.$('.tag-count', root).textContent = view.tags.length ? '(' + view.tags.length + ')' : '';
-      IW.$('.cs-count', root).textContent = list.length ? list.length + ' style' + (list.length === 1 ? '' : 's') : '';
-      IW.$('.cs-grid', root).innerHTML = list.length ? list.map(card).join('') :
+      var pages = Math.max(1, Math.ceil(list.length / view.perPage));
+      if (view.page > pages) view.page = pages;
+      var shown = list.slice((view.page - 1) * view.perPage, view.page * view.perPage);
+      IW.$$('.cs-pager', root).forEach(function (pg) {
+        pg.innerHTML = list.length ? pagerHtml(list.length) : '';
+        IW.$$('.pg-btn', pg).forEach(function (b) {
+          b.onclick = function () {
+            view.page = +b.getAttribute('data-page');
+            draw();
+            // From the bottom pager, jump back up to the first row.
+            if (pg.classList.contains('bottom')) IW.$('.cs-pager.top', root).scrollIntoView({ block: 'start' });
+          };
+        });
+        var sz = IW.$('.pg-size-sel', pg);
+        if (sz) sz.onchange = function () {
+          // Keep the first style on screen in view when the size changes.
+          var first = (view.page - 1) * view.perPage;
+          view.perPage = +sz.value;
+          view.page = Math.floor(first / view.perPage) + 1;
+          draw();
+        };
+      });
+      IW.$('.cs-grid', root).innerHTML = list.length ? shown.map(card).join('') :
         '<div class="cs-empty">' + (view.sort === 'liked-mine' ? 'You haven’t liked any styles that match.' : 'No styles match. Try fewer tags or a different search.') + '</div>';
       IW.$$('.cs-card', root).forEach(wireCard);
     }
@@ -157,19 +204,21 @@
         b.onclick = function () {
           var t = b.getAttribute('data-tag');
           view.tags = view.tags.indexOf(t) >= 0 ? view.tags.filter(function (x) { return x !== t; }) : view.tags.concat(t);
+          view.page = 1;
           drawTags(); draw();
         };
       });
       var cl = IW.$('.clear-tags', box);
-      if (cl) cl.onclick = function () { view.tags = []; drawTags(); draw(); };
+      if (cl) cl.onclick = function () { view.tags = []; view.page = 1; drawTags(); draw(); };
     }
 
-    IW.$('.cs-search', root).addEventListener('input', function (e) { view.search = e.target.value; draw(); });
-    IW.$('.cs-sort', root).addEventListener('change', function (e) { view.sort = e.target.value; draw(); });
-    IW.$('.hide-edited', root).addEventListener('change', function (e) { view.hideEdited = e.target.checked; draw(); });
+    IW.$('.cs-search', root).addEventListener('input', function (e) { view.search = e.target.value; view.page = 1; draw(); });
+    IW.$('.cs-sort', root).addEventListener('change', function (e) { view.sort = e.target.value; view.page = 1; draw(); });
+    IW.$('.hide-edited', root).addEventListener('change', function (e) { view.hideEdited = e.target.checked; view.page = 1; draw(); });
     IW.$$('[data-model]', root).forEach(function (c) {
       c.onclick = function () {
         view.model = c.getAttribute('data-model');
+        view.page = 1;
         IW.$$('[data-model]', root).forEach(function (x) { x.classList.toggle('on', x === c); });
         draw();
       };

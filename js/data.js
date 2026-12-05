@@ -114,17 +114,17 @@ window.IW = window.IW || {};
     [8,  'Graphite Sketchbook',    'flux1',   'Thistle',       1.00, ['Hand Drawn', 'Ink/Sketch'],            1,  640, 905, 41, 79, 12, 12, 'graphite pencil sketch on textured sketchbook paper', 'Loose construction lines, smudged shading, white of the paper left showing.', null],
     [9,  'Heroic Fantasy Digital', 'gryphon', 'CaptainCanvas', 1.22, ['Digital', 'Fantasy Art'],              7,  1105, 1470, 210, 77, 160, 20, 'epic digital fantasy painting', 'Dramatic rim light, painterly brushwork, rich saturated colour.', null],
     [10, 'Neon Ink',               'gryphon', 'NeonNomad',     1.09, ['Stylistic', 'Digital', 'Sci-Fi Concept Art'], 13, 1350, 1601, 175, 76, 48, 2, 'neon-drenched ink and spray-paint illustration', 'Magenta and cyan glow, splatter textures, deep black backgrounds.', null],
-    [11, 'Film Still 35mm',        'gryphon', 'Vesper',        1.02, ['Cinematic', 'Photograph', 'Retro/Vintage'], 4, 760, 1013, 120, 74, 8, 8, 'still frame from a 35mm feature film', 'Kodak colour science, halation around highlights, shallow depth of field.', [1, 'Grimdark Cinema', 'Vesper']],
+    [11, 'Film Still 35mm',        'gryphon', 'Kestrel',        1.02, ['Cinematic', 'Photograph', 'Retro/Vintage'], 4, 760, 1013, 120, 74, 8, 8, 'still frame from a 35mm feature film', 'Kodak colour science, halation around highlights, shallow depth of field.', [1, 'Grimdark Cinema', 'Vesper']],
     [12, 'Dark Oil Portrait',      'sd15',    'OldManFresco',  1.06, ['Painted', 'Oil Painting'],              5,  540, 732, 66, 72, 210, 50, 'old-master oil painting', 'Chiaroscuro lighting, visible impasto brush strokes, varnished patina.', null],
-    [13, 'Character Design Sheet', 'flux1',   'Thistle',       1.04, ['Hand Drawn', 'Ink/Sketch', 'Other'],   14, 611, 950, 18, 70, 40, 14, 'character concept design sheet', 'Pencil turnarounds, annotations in the margins, aged parchment.', [8, 'Graphite Sketchbook', 'Thistle']],
-    [14, 'Shoujo Sparkle',         'manticore','PixelPaladin', 1.11, ['Anime', 'Manga'],                      15, 980, 1408, 133, 69, 120, 5, 'shoujo anime illustration', 'Large sparkling eyes, soft pastel bloom, floating petals.', [2, 'Clean Cel Anime', 'PixelPaladin']],
+    [13, 'Character Design Sheet', 'flux1',   'InkWitch',       1.04, ['Hand Drawn', 'Ink/Sketch', 'Other'],   14, 611, 950, 18, 70, 40, 14, 'character concept design sheet', 'Pencil turnarounds, annotations in the margins, aged parchment.', [8, 'Graphite Sketchbook', 'Thistle']],
+    [14, 'Shoujo Sparkle',         'manticore','Lumen', 1.11, ['Anime', 'Manga'],                      15, 980, 1408, 133, 69, 120, 5, 'shoujo anime illustration', 'Large sparkling eyes, soft pastel bloom, floating petals.', [2, 'Clean Cel Anime', 'PixelPaladin']],
     [15, '90s OVA',                'wyvern',  'Kestrel',       1.03, ['Anime', 'Retro/Vintage'],              16, 1022, 1290, 150, 68, 300, 100, 'frame from a 1990s anime OVA', 'Hand-painted cels, chromatic aberration, VHS softness.', null],
     [16, 'Big Eyes 3D',            'gryphon', 'Lumen',         1.10, ['3D Render', 'Animation'],              17, 1460, 2075, 260, 66, 65, 15, 'feature-animation 3D render', 'Subsurface skin, big expressive eyes, soft global illumination.', null],
-    [17, 'Concept Art Realism',    'flux1',   'CaptainCanvas', 1.01, ['Digital', 'Fantasy Art'],              9,  402, 650, 30, 60, 18, 18, 'semi-realistic game concept art painting', 'Painterly realism, atmospheric perspective, readable silhouettes.', [9, 'Heroic Fantasy Digital', 'CaptainCanvas']],
+    [17, 'Concept Art Realism',    'flux1',   'NeonNomad', 1.01, ['Digital', 'Fantasy Art'],              9,  402, 650, 30, 60, 18, 18, 'semi-realistic game concept art painting', 'Painterly realism, atmospheric perspective, readable silhouettes.', [9, 'Heroic Fantasy Digital', 'CaptainCanvas']],
     [18, 'Natural Light Portrait', 'gryphon', 'Brightwater',   1.05, ['Lifelike', 'Photograph'],              11, 820, 1101, 144, 58, 260, 90, 'professional natural light portrait photograph', '85mm lens, soft window light, true-to-life colour.', null],
     [19, 'Groovy Poster',          'wyvern',  'Mossbrook',     1.00, ['Stylistic', 'Painted', 'Retro/Vintage'], 0, 310, 402, 22, 55, 6, 6, 'psychedelic 1970s concert poster', 'Swirling op-art border, flat saturated inks, hand-lettered feel.', null],
     [20, 'Soft Glam Portrait',     'gryphon', 'Lumen',         1.07, ['Lifelike', 'Photograph'],              20, 700, 870, 95, 52, 180, 60, 'soft-focus glamour portrait photograph', 'Beauty dish lighting, creamy bokeh, polished retouching.', null],
-    [21, 'Ren Faire Snapshot',     'manticore','Brightwater',  1.02, ['Candid', 'Photograph'],                21, 288, 341, 19, 50, 4, 4, 'candid snapshot at a renaissance fair', 'Point-and-shoot flash, crowded background, everyday realism.', [6, 'Golden Hour Candid', 'Brightwater']],
+    [21, 'Ren Faire Snapshot',     'manticore','Mossbrook',  1.02, ['Candid', 'Photograph'],                21, 288, 341, 19, 50, 4, 4, 'candid snapshot at a renaissance fair', 'Point-and-shoot flash, crowded background, everyday realism.', [6, 'Golden Hour Candid', 'Brightwater']],
     [22, 'Vintage Pin-Up Poster',  'sd15',    'OldManFresco',  1.04, ['Painted', 'Retro/Vintage'],            22, 450, 515, 40, 48, 400, 300, 'vintage 1950s painted poster illustration', 'Gouache rendering, halftone print texture, warm faded inks.', null],
     [23, 'Felt Puppet Show',       'gryphon', 'Kestrel',       1.00, ['Existing IP', 'Other', 'Stylistic'],   -1, 512, 640, 58, 63, 10, 10, 'photograph of a felt puppet television set', 'Fuzzy felt textures, ping-pong-ball eyes, studio lighting.', null],
     [24, 'Stop-Motion Clay',       'flux1',   'Mossbrook',     1.02, ['Claymation', '3D Render', 'Animation'], -1, 433, 580, 37, 57, 28, 11, 'stop-motion claymation film frame', 'Visible thumbprints in the clay, miniature sets, shallow macro focus.', null],
@@ -163,6 +163,53 @@ window.IW = window.IW || {};
   }
 
   IW.community = COMMUNITY_ROWS.map(makeStyle);
+
+  // ---------------------------------------------------------------------------
+  // FILLER styles, so the page navigation has thousands-of-styles scale to
+  // show. #help Generated from word lists with a fixed seed, so every load
+  // is identical. Their numbers are kept below the 25 hand-made styles, so
+  // those still lead the default sorts. They have no sample pictures of their
+  // own: Knight reuses an official thumbnail and the rest are placeholders.
+  // Set FILLER_COUNT to 0 to remove them.
+  // ---------------------------------------------------------------------------
+  var FILLER_COUNT = 1240;
+  var seed = 20261205;
+  function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+  function pick(a) { return a[Math.floor(rnd() * a.length)]; }
+  function int(lo, hi) { return lo + Math.floor(rnd() * (hi - lo + 1)); }
+  var ADJ = ['Velvet', 'Rusted', 'Moonlit', 'Pastel', 'Gritty', 'Dreamy', 'Gilded', 'Faded', 'Electric', 'Misty', 'Sunburnt', 'Frosted',
+    'Smoky', 'Crisp', 'Lush', 'Muted', 'Vivid', 'Dusky', 'Ashen', 'Chrome', 'Paper', 'Copper', 'Ivory', 'Cobalt', 'Amber', 'Jade', 'Hazy', 'Bold'];
+  var NOUN = ['Lens', 'Sketch', 'Cel', 'Fresco', 'Poster', 'Frame', 'Reel', 'Canvas', 'Panel', 'Print', 'Diorama', 'Portrait', 'Dream',
+    'Noir', 'Comic', 'Matte', 'Mural', 'Etching', 'Gouache', 'Render', 'Snapshot', 'Woodcut', 'Lithograph', 'Pixel', 'Storyboard'];
+  var EXTRA = ['', '', '', ' II', ' v2', ' Redux', ' Lite', ' XL', ' Classic', ' Deluxe'];
+  var AUTHORS = ['Ashfall', 'Bramble', 'CopperFox', 'DuskRider', 'Emberly', 'Fable', 'Gloam', 'Hollow', 'IronQuill', 'Juniper',
+    'KiteRunner', 'Larkspur', 'Mirage', 'Nimbus', 'Oriel', 'Pebble', 'Quartz', 'Rook', 'Sable', 'Tansy', 'Umber', 'Vale', 'Wisp', 'Yarrow', 'Zephyr'];
+  var LOOKS = ['stylised illustration', 'painted scene', 'photograph', 'animated film frame', 'comic panel', 'concept painting', 'sketch'];
+  for (var fi = 0; fi < FILLER_COUNT; fi++) {
+    var nm = pick(ADJ) + ' ' + pick(NOUN) + pick(EXTRA);
+    var tagCount = int(1, 3), tg = [];
+    while (tg.length < tagCount) { var t = pick(IW.TAGS).name; if (tg.indexOf(t) < 0) tg.push(t); }
+    var pub = int(15, 900);
+    var base = rnd() < 0.15 ? COMMUNITY_ROWS[int(0, COMMUNITY_ROWS.length - 1)] : null;
+    var p = prompts(nm.toLowerCase() + ' ' + pick(LOOKS), 'A distinctive look with consistent lighting and colour.');
+    var author = pick(AUTHORS);
+    IW.community.push({
+      id: 'f' + fi, num: null, filler: true, name: nm, model: pick(['gryphon', 'gryphon', 'gryphon', 'wyvern', 'manticore', 'flux1', 'sd15']),
+      author: author, authorId: 'u-' + author.toLowerCase(), version: Math.round((1 + int(0, 40) / 100) * 100) / 100, tags: tg,
+      thumb: int(0, 22), likes: int(1, 280), adds: int(1, 330), worldUses: int(0, 15), trending: int(1, 44),
+      publishedAt: NOW - pub * DAY, updatedAt: NOW - int(1, pub) * DAY,
+      separate: true, upscale: false, filters: [],
+      charStart: p.charStart, charEnd: p.charEnd, sceneStart: p.sceneStart, sceneEnd: p.sceneEnd,
+      basedOn: base ? { id: 'c' + base[0], name: base[1], author: base[3] } : null,
+      liked: false, published: true,
+    });
+  }
+
+  // A few hand-made styles get the site's other filter types, so the viewer
+  // shows them too.
+  IW.community[4].filters = [{ type: 'monochrome' }, { type: 'colour', brightness: 95, contrast: 125, saturation: 100 }];
+  IW.community[5].filters = [{ type: 'face', mode: 'normal' }, { type: 'rgb', red: 108, green: 100, blue: 92 }];
+  IW.community[19].filters = [{ type: 'face', mode: 'smooth' }];
 
   // A couple of styles the demo user has already liked, so "Liked" sort has rows.
   ['c2', 'c5', 'c16'].forEach(function (id) {

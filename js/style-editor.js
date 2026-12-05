@@ -151,34 +151,66 @@
       return '<span class="tag-chip ' + (cls || '') + '">' + IW.tagIcon(t) + ' ' + esc(t) + '</span>';
     }).join('');
   };
+  // Attribution for an edited copy of someone else's style, shown UNDER the
+  // "by <author>" line. #help Agreed wording, on two lines because it's long:
+  //   Edited style based on
+  //   "<original name>" by <original author>
+  //   The original author is never dropped, however many times a style is
+  //   copied and re-published (the copy carries the first author forward).
   IW.basedOnLine = function (b) {
     if (!b) return '';
-    return '<span class="based-on" title="This style was customised from another style. The original’s author is always credited."><i class="fa-solid fa-code-branch"></i> Based on <b>' +
-      esc(b.name) + '</b> by ' + esc(b.author) + '</span>';
+    return '<div class="based-on" title="This style was customised from another style. The original’s author is always credited.">' +
+      '<div class="bo1"><i class="fa-solid fa-code-branch"></i>Edited style based on</div>' +
+      '<div class="bo2">“<b>' + esc(b.name) + '</b>” by <b class="bo-author">' + esc(b.author) + '</b></div></div>';
   };
 
   // Large picture viewer with arrows. items: [{ candidates:[...], label }]
-  IW.lightbox = function (items, index, title) {
+  // An item may instead hold several pictures — { images:[[...],...],
+  // imageIndex } — and then gets Previous / Next image buttons at the bottom
+  // (Bulk Tester, "Images per style"). The side arrows always step between
+  // items. opts: { onImage(itemIndex, imageIndex), onClose() }
+  IW.lightbox = function (items, index, title, opts) {
+    opts = opts || {};
     var i = index || 0;
-    var layer = IW.openModal({ cls: 'lightbox', html:
+    var layer = IW.openModal({ cls: 'lightbox', onClose: opts.onClose, html:
       '<div class="preview-head"><span></span><div><h2 class="lb-title"></h2><div class="kind lb-sub"></div></div>' +
       '<button class="nav lb-close"><i class="fa-solid fa-xmark"></i>Close</button></div>' +
       '<div class="preview-stage"><div class="frame"></div>' +
-      '<button class="round-nav l"><i class="fa-solid fa-chevron-left"></i></button>' +
-      '<button class="round-nav r"><i class="fa-solid fa-chevron-right"></i></button></div>' });
+      '<button class="round-nav l" title="Previous"><i class="fa-solid fa-chevron-left"></i></button>' +
+      '<button class="round-nav r" title="Next"><i class="fa-solid fa-chevron-right"></i></button></div>' +
+      '<div class="lb-images" hidden><button class="btn small lb-prev-img"><i class="fa-solid fa-chevron-left"></i>Previous image</button>' +
+      '<span class="lb-img-count"></span>' +
+      '<button class="btn small lb-next-img">Next image<i class="fa-solid fa-chevron-right" style="margin:0 0 0 8px"></i></button></div>' });
+    function imgs(it) { return it.images || [it.candidates]; }
     function draw() {
       var it = items[i];
-      IW.$('.frame', layer.box).innerHTML = IW.imgTag(it.candidates, '', it.label) + '<span class="pill">' + esc(it.label) + '</span>';
+      var list = imgs(it);
+      var k = it.imageIndex || 0;
+      IW.$('.frame', layer.box).innerHTML = IW.imgTag(list[k], '', it.label) + '<span class="pill">' + esc(it.label) + '</span>';
       IW.$('.lb-title', layer.box).textContent = title || it.title || '';
       IW.$('.lb-sub', layer.box).textContent = (i + 1) + ' of ' + items.length;
+      var multi = list.length > 1;
+      IW.$('.lb-images', layer.box).hidden = !multi;
+      if (multi) IW.$('.lb-img-count', layer.box).textContent = 'Image ' + (k + 1) + ' of ' + list.length;
+    }
+    function stepImage(d) {
+      var it = items[i], n = imgs(it).length;
+      if (n < 2) return;
+      it.imageIndex = ((it.imageIndex || 0) + d + n) % n;
+      if (opts.onImage) opts.onImage(i, it.imageIndex);
+      draw();
     }
     IW.$('.round-nav.l', layer.box).onclick = function () { i = (i - 1 + items.length) % items.length; draw(); };
     IW.$('.round-nav.r', layer.box).onclick = function () { i = (i + 1) % items.length; draw(); };
+    IW.$('.lb-prev-img', layer.box).onclick = function () { stepImage(-1); };
+    IW.$('.lb-next-img', layer.box).onclick = function () { stepImage(1); };
     IW.$('.lb-close', layer.box).onclick = function () { layer.close(); };
     layer.box.tabIndex = -1;
     layer.box.addEventListener('keydown', function (e) {
       if (e.key === 'ArrowLeft') IW.$('.round-nav.l', layer.box).click();
       if (e.key === 'ArrowRight') IW.$('.round-nav.r', layer.box).click();
+      if (e.key === 'ArrowUp') { e.preventDefault(); stepImage(-1); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); stepImage(1); }
     });
     draw();
     layer.box.focus();
@@ -211,22 +243,101 @@
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // Post-generation filters — the site's existing five, copied from the live
+  // editor ("Edit Style Screen - Filter Options / All Filters Selected").
+  // #help Not part of the new feature; reproduced so the editor and the
+  //       read-only viewer match the site. Each type can be added once (the
+  //       menu only lists unused types, and "Add filter" greys out when all
+  //       five are in). Filters run top to bottom, so they can be reordered by
+  //       dragging the ≡ handle. On the site the filters also re-draw the test
+  //       images live; the demo has no image processing, so they don't.
+  // ---------------------------------------------------------------------------
+  var FILTER_TYPES = [
+    { type: 'colour', name: 'Colour', desc: 'Brightness, contrast and saturation.',
+      make: function () { return { type: 'colour', brightness: 100, contrast: 100, saturation: 100 }; } },
+    { type: 'tint', name: 'Tint', desc: 'Washes the picture with one colour. At full intensity the picture is in shades of that colour alone.',
+      make: function () { return { type: 'tint', colour: '#2ee86a', intensity: 50 }; } },
+    { type: 'monochrome', name: 'Monochrome', desc: 'Black and white.',
+      make: function () { return { type: 'monochrome' }; } },
+    { type: 'rgb', name: 'RGB balance', desc: 'More or less of the red, green and blue in the picture.',
+      make: function () { return { type: 'rgb', red: 100, green: 100, blue: 100 }; } },
+    { type: 'face', name: 'Face upscaling', desc: 'Improves the definition of faces, at the cost of making them a little more generic — more so with Smooth. Recommended only for photorealistic styles. Applied as the picture is drawn, before the other filters. Doesn’t apply to test images already generated.',
+      make: function () { return { type: 'face', mode: 'normal' }; } },
+  ];
+  IW.FILTER_TYPES = FILTER_TYPES;
+  function filterType(t) { return FILTER_TYPES.find(function (x) { return x.type === t; }); }
+
   function filterCards(filters, readOnly) {
     if (!filters || !filters.length) return '<div class="ed-explain">' + (readOnly ? 'No filters.' : 'No filters yet.') + '</div>';
+    var dis = readOnly ? ' disabled' : '';
+    function slider(f, k, label, max) {
+      return '<div class="frow"><span>' + label + '</span><input type="range" min="0" max="' + max + '" data-k="' + k + '" value="' + f[k] + '"' + dis + '><span>' + f[k] + '%</span></div>';
+    }
     return filters.map(function (f, i) {
-      var dis = readOnly ? ' disabled' : '';
-      var del = readOnly ? '' : '<button class="del" data-del="' + i + '" title="Remove filter"><i class="fa-solid fa-trash"></i></button>';
-      if (f.type === 'tint') {
-        return '<div class="filter-card" data-f="' + i + '"><div class="fh"><i class="fa-solid fa-bars grip"></i>Tint' + del + '</div>' +
-          '<div class="ed-explain" style="margin-left:30px">Washes the picture with one colour. At full intensity the picture is in shades of that colour alone.</div>' +
+      var ft = filterType(f.type) || FILTER_TYPES[0];
+      var head = '<div class="fh">' + (readOnly ? '' : '<i class="fa-solid fa-bars grip" title="Drag to reorder"></i>') + '<span class="fname">' + ft.name + '</span>' +
+        (readOnly ? '' : '<button class="del" data-del="' + i + '" title="Remove filter"><i class="fa-solid fa-trash"></i></button>') + '</div>';
+      var body = '';
+      if (f.type === 'colour') {
+        body = slider(f, 'brightness', 'Brightness', 200) + slider(f, 'contrast', 'Contrast', 200) + slider(f, 'saturation', 'Saturation', 200);
+      } else if (f.type === 'tint') {
+        body = '<div class="fdesc">' + ft.desc + '</div>' +
           '<div class="frow"><span>Colour</span><span><input type="color" data-k="colour" value="' + f.colour + '"' + dis + '></span><span></span></div>' +
-          '<div class="frow"><span>Intensity</span><input type="range" min="0" max="100" data-k="intensity" value="' + f.intensity + '"' + dis + '><span>' + f.intensity + '%</span></div></div>';
+          slider(f, 'intensity', 'Intensity', 100);
+      } else if (f.type === 'rgb') {
+        body = slider(f, 'red', 'Red', 200) + slider(f, 'green', 'Green', 200) + slider(f, 'blue', 'Blue', 200);
+      } else if (f.type === 'face') {
+        body = '<div class="fdesc">' + ft.desc + '</div>' +
+          '<div class="fseg">' + ['normal', 'smooth'].map(function (m) {
+            return '<button class="seg' + (f.mode === m ? ' on' : '') + '" data-mode="' + m + '"' + dis + '>' + (m === 'normal' ? 'Normal' : 'Smooth') + '</button>';
+          }).join('') + '</div>';
       }
-      return '<div class="filter-card" data-f="' + i + '"><div class="fh"><i class="fa-solid fa-bars grip"></i>Colour' + del + '</div>' +
-        ['brightness', 'contrast', 'saturation'].map(function (k) {
-          return '<div class="frow"><span>' + k[0].toUpperCase() + k.slice(1) + '</span><input type="range" min="0" max="200" data-k="' + k + '" value="' + f[k] + '"' + dis + '><span>' + f[k] + '%</span></div>';
-        }).join('') + '</div>';
+      return '<div class="filter-card' + (readOnly ? ' ro' : '') + '" data-f="' + i + '">' + head + body + '</div>';
     }).join('');
+  }
+
+  // Drag-to-reorder for filter cards. Drag starts only from the ≡ handle.
+  // #help Uses the browser's built-in drag and drop, which works with a mouse.
+  //       Touch screens would need a pointer-events version on the real site.
+  function wireFilterDrag(host, filters, onReorder) {
+    var from = null;
+    IW.$$('.filter-card', host).forEach(function (card) {
+      var grip = IW.$('.grip', card);
+      if (!grip) return;
+      grip.addEventListener('mousedown', function () { card.draggable = true; });
+      card.addEventListener('mouseup', function () { card.draggable = false; });
+      card.addEventListener('dragstart', function (e) {
+        from = +card.getAttribute('data-f');
+        card.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(from));
+      });
+      card.addEventListener('dragend', function () {
+        card.draggable = false; from = null;
+        IW.$$('.filter-card', host).forEach(function (c) { c.classList.remove('dragging', 'drop-before', 'drop-after'); });
+      });
+      card.addEventListener('dragover', function (e) {
+        if (from === null) return;
+        e.preventDefault();
+        var r = card.getBoundingClientRect();
+        var after = e.clientY > r.top + r.height / 2;
+        IW.$$('.filter-card', host).forEach(function (c) { c.classList.remove('drop-before', 'drop-after'); });
+        card.classList.add(after ? 'drop-after' : 'drop-before');
+      });
+      card.addEventListener('drop', function (e) {
+        e.preventDefault();
+        if (from === null) return;
+        var to = +card.getAttribute('data-f');
+        var r = card.getBoundingClientRect();
+        if (e.clientY > r.top + r.height / 2) to += 1;
+        var moved = filters.splice(from, 1)[0];
+        if (to > from) to -= 1;
+        filters.splice(to, 0, moved);
+        from = null;
+        onReorder();
+      });
+    });
   }
 
   function promptFields(s, readOnly) {
@@ -312,6 +423,14 @@
     var layer = IW.openModal({ cls: 'editor', dismissOnBackdrop: false });
 
     function isDirty() { return JSON.stringify(draft) !== original; }
+    // Re-render without jumping back to the top of the editor.
+    function keepScroll(fn) {
+      var sc = IW.$('.editor-scroll', layer.box);
+      var top = sc ? sc.scrollTop : 0;
+      fn();
+      sc = IW.$('.editor-scroll', layer.box);
+      if (sc) sc.scrollTop = top;
+    }
     function costEach() { return IW.modelById(draft.model).cost; }
 
     function requirements() {
@@ -349,7 +468,7 @@
       layer.box.innerHTML =
         '<div class="modal-title">' + (opts.isNew ? 'New style' : 'Edit style') + '</div>' +
         '<div class="editor-scroll">' +
-        (draft.basedOn ? '<div class="attrib-strip">' + IW.basedOnLine(draft.basedOn) + '</div>' : '') +
+        '<div class="ed-byline">by <b>' + esc(draft.author || IW.ME.name) + '</b>' + IW.basedOnLine(draft.basedOn) + '</div>' +
         '<div class="ed-section">Details</div>' +
         '<div class="ed-row-2"><div><div class="ed-caption">Name</div><input class="field" data-k="name" value="' + esc(draft.name) + '"></div>' +
         '<div class="ver-wrap"><div class="ed-caption">Version <span class="new-badge">New</span> <i class="fa-solid fa-circle-info info" title="Goes up by 0.01 each time you save changes. You can also type your own."></i></div>' +
@@ -366,7 +485,7 @@
         '<div class="ed-explain">This option asks a small AI attached to the image generator to add detail to the prompt before creating the image. This tends to create dense and interesting images, but they may be less accurate to the story as a result (the AI literally makes stuff up). Leave off by default.</div>' +
         '<label class="checkline"><input type="checkbox" data-k="upscale"' + (draft.upscale ? ' checked' : '') + '> Rewrite the prompt in detail before drawing</label>' +
         '<div class="ed-section">Filters</div>' +
-        '<div class="ed-explain">You can add optional filters which are applied in order, top to bottom.</div>' +
+        '<div class="ed-explain">You can add optional filters which are applied in order, top to bottom. Drag the <i class="fa-solid fa-bars"></i> handle to change the order.</div>' +
         '<div class="filters-host">' + filterCards(draft.filters, false) + '</div>' +
         '<button class="btn small add-filter"><i class="fa-solid fa-plus"></i>Add filter</button>' +
         '<div class="ed-section">Previews</div>' +
@@ -418,14 +537,24 @@
             if (inp.type === 'range' && out) out.textContent = inp.value + '%';
           });
         });
+        IW.$$('.seg', card).forEach(function (b) {
+          b.addEventListener('click', function () {
+            f.mode = b.getAttribute('data-mode');
+            IW.$$('.seg', card).forEach(function (x) { x.classList.toggle('on', x === b); });
+          });
+        });
         var del = IW.$('.del', card);
-        if (del) del.addEventListener('click', function () { draft.filters.splice(+del.getAttribute('data-del'), 1); render(); });
+        if (del) del.addEventListener('click', function () { draft.filters.splice(+del.getAttribute('data-del'), 1); keepScroll(render); });
       });
-      IW.$('.add-filter', box).addEventListener('click', function (e) {
-        IW.popMenu(e.currentTarget, [
-          { label: 'Colour', icon: 'fa-sliders', run: function () { draft.filters.push({ type: 'colour', brightness: 100, contrast: 100, saturation: 100 }); render(); } },
-          { label: 'Tint', icon: 'fa-droplet', run: function () { draft.filters.push({ type: 'tint', colour: '#0a84ff', intensity: 15 }); render(); } },
-        ]);
+      wireFilterDrag(IW.$('.filters-host', box), draft.filters, function () { keepScroll(render); });
+      var addBtn = IW.$('.add-filter', box);
+      var unused = FILTER_TYPES.filter(function (ft) { return !draft.filters.some(function (f) { return f.type === ft.type; }); });
+      addBtn.disabled = !unused.length;
+      addBtn.addEventListener('click', function (e) {
+        if (!unused.length) return;
+        IW.popMenu(e.currentTarget, unused.map(function (ft) {
+          return { label: ft.name, desc: ft.desc, run: function () { draft.filters.push(ft.make()); keepScroll(render); } };
+        }), 'filter-menu');
       });
 
       // Previews (faked: a short wait, then the style's sample pictures).
@@ -583,7 +712,7 @@
         '<div class="viewer-head">' +
           '<div class="vh-title"><h2>' + esc(style.name) + '</h2>' + (showVer ? '<span class="ver-badge">' + IW.fmtVersion(style.version) + '</span>' : '') + '</div>' +
           '<div class="vh-model">' + IW.modelById(style.model).name + (kind === 'standard' ? ' &middot; Standard style' : '') + (kind === 'imported' ? ' &middot; Imported style' : '') + '</div>' +
-          (kind !== 'standard' ? '<div class="vh-by">by <b>' + esc(style.author) + '</b>' + (style.basedOn ? ' &nbsp;' + IW.basedOnLine(style.basedOn) : '') + '</div>' : '') +
+          (kind !== 'standard' ? '<div class="vh-by">by <b>' + esc(style.author) + '</b>' + IW.basedOnLine(style.basedOn) + '</div>' : '') +
           '<div class="vh-tags">' + IW.tagChips(style.tags) + '</div>' +
           '<div class="vh-actions">' + statsBar() + '<span class="spacer"></span>' +
             (c && !lib.isMine(c) && kind === 'community' ? '<button class="btn small primary add-btn">' + addLabel + '</button>' : '') +

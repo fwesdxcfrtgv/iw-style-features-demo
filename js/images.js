@@ -100,17 +100,21 @@ window.IW = window.IW || {};
   //       generated from the tester's default prompt: assets/tester-images/01.png
   //       … 05.png. Any other slot shows a "can't generate in a demo" card.
   // ---------------------------------------------------------------------------
-  IW.testerCandidates = function (index) {
+  // #help Several pictures per style ("Images per style", 1–5): picture 1 of
+  //       starting style #1 is 01.png, picture 2 is 01-2.png … 01-5.png.
+  IW.testerCandidates = function (index, k) {
+    k = k || 1;
     var list = [];
+    var name = pad(index) + (k > 1 ? '-' + k : '');
     if (IW.CONFIG.testerImages) {
-      EXTS.forEach(function (e) { list.push('assets/tester-images/' + pad(index) + '.' + e); });
+      EXTS.forEach(function (e) { list.push('assets/tester-images/' + name + '.' + e); });
     }
-    list.push(IW.placeholder('Tester image ' + pad(index), 'default style #' + index, 'not supplied yet', 'tester' + index));
+    list.push(IW.placeholder('Tester image ' + name, 'default style #' + index + (k > 1 ? ', picture ' + k : ''), 'not supplied yet', 'tester' + index + '-' + k));
     return list;
   };
 
-  IW.notGeneratedImage = function (style) {
-    return IW.placeholder('Sample Image', 'Can’t actually generate', 'in the demo', style ? style.name : 'x');
+  IW.notGeneratedImage = function (style, k) {
+    return IW.placeholder('Sample Image', 'Can’t actually generate', 'in the demo' + (k ? ' · picture ' + k : ''), (style ? style.name : 'x') + (k || ''));
   };
 
   IW.pad = pad;

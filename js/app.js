@@ -133,12 +133,17 @@ window.IW = window.IW || {};
   // Pop-up menus (card "⋮" menus, sample picker). items: [{label, icon, cls, run} | 'sep']
   // ---------------------------------------------------------------------------
   var openMenu = null;
-  IW.popMenu = function (anchor, items) {
+  // An item with `desc` and no icon renders as a two-line entry (title +
+  // small description), like the site's "Add filter" menu.
+  IW.popMenu = function (anchor, items, menuCls) {
     IW.closePopMenu();
     var m = document.createElement('div');
-    m.className = 'pop-menu';
+    m.className = 'pop-menu ' + (menuCls || '');
     m.innerHTML = items.map(function (it, i) {
       if (it === 'sep') return '<div class="sep"></div>';
+      if (it.desc && !it.icon) {
+        return '<div class="pm pm-desc ' + (it.cls || '') + '" data-i="' + i + '"><div class="pm-t">' + it.label + '</div><div class="pm-d">' + it.desc + '</div></div>';
+      }
       return '<div class="pm ' + (it.cls || '') + '" data-i="' + i + '"><i class="fa-solid ' + (it.icon || 'fa-circle') + '"></i>' + it.label + '</div>';
     }).join('');
     document.body.appendChild(m);

@@ -15,8 +15,12 @@
        All "+" are greyed out at 20.
      • Lowering the count removes EMPTY slots from the end first; if that is
        not enough it asks before removing filled slots from the end.
+     • "Images per style" (1–5, NEW) sets how many pictures each style draws
+       per Generate. ‹ › arrows above a slot's name flip through its
+       pictures; the enlarged view has Previous / Next image buttons at the
+       bottom (its side arrows still step between styles).
      • Generate now costs the sum of each filled slot's model price
-       (4 credits, Gryphon 8) and draws every filled slot.
+       (4 credits, Gryphon 8) × images per style.
 
    #help FAKED HERE (nothing can be generated in a demo)
      • The page opens with 5 styles and a pre-filled prompt. Those 5 slots show
@@ -48,8 +52,11 @@
   //       until then the first five community styles stand in.
   var DEFAULT_STYLE_IDS = ['c1', 'c2', 'c3', 'c4', 'c5'];
 
+  var MAX_IMAGES = 5;
+
   var T = IW.tester = {
     prompt: JSON.parse(JSON.stringify(DEFAULT_PROMPT)),
+    perStyle: 1,
     slots: DEFAULT_STYLE_IDS.map(function (id, i) {
       return { key: IW.uid('slot'), styleId: id, defaultIndex: i + 1, defaultStyleId: id, result: null };
     }),
@@ -57,12 +64,14 @@
 
   function slotStyle(sl) { return sl.styleId ? lib.findAny(sl.styleId) : null; }
   function filled() { return T.slots.filter(function (s) { return slotStyle(s); }); }
-  function totalCost() { return filled().reduce(function (a, sl) { return a + IW.modelById(slotStyle(sl).model).cost; }, 0); }
+  function totalCost() { return T.perStyle * filled().reduce(function (a, sl) { return a + IW.modelById(slotStyle(sl).model).cost; }, 0); }
 
-  function resultCandidates(sl) {
+  // A slot's result is a list of pictures (each a candidate-URL list) plus
+  // which one is showing: { images: [[...], ...], view: 0 }.
+  function resultCandidates(sl, k) {
     var promptUntouched = JSON.stringify(T.prompt) === JSON.stringify(DEFAULT_PROMPT);
-    if (sl.defaultIndex && sl.styleId === sl.defaultStyleId && promptUntouched) return IW.testerCandidates(sl.defaultIndex);
-    return [IW.notGeneratedImage(slotStyle(sl))];
+    if (sl.defaultIndex && sl.styleId === sl.defaultStyleId && promptUntouched) return IW.testerCandidates(sl.defaultIndex, k);
+    return [IW.notGeneratedImage(slotStyle(sl), T.perStyle > 1 ? k : 0)];
   }
 
   IW.pages['/tester'] = {
@@ -86,6 +95,10 @@
                 '<label>Styles <select class="field t-count">' + Array.from({ length: MAX }, function (_, i) {
                   return '<option' + (i + 1 === T.slots.length ? ' selected' : '') + '>' + (i + 1) + '</option>';
                 }).join('') + '</select></label>' +
+                '<label>Images per style <span class="new-badge">New</span> <select class="field t-per">' + Array.from({ length: MAX_IMAGES }, function (_, i) {
+                  return '<option' + (i + 1 === T.perStyle ? ' selected' : '') + '>' + (i + 1) + '</option>';
+                }).join('') + '</select>' +
+                  '<i class="fa-solid fa-circle-info info" title="How many pictures each style draws when you press Generate. More pictures show how consistent a style is. Costs that many times the credits."></i></label>' +
                 '<div class="t-char"><span>Character?</span>' +
                   '<label class="radio"><input type="radio" name="tchar" value="yes"> Yes</label>' +
                   '<label class="radio"><input type="radio" name="tchar" value="no"> No</label>' +
@@ -124,10 +137,16 @@
     } else if (sl.result === 'loading') {
       pic = '<div class="slot-blank"><i class="fa-solid fa-spinner spin"></i><span>Drawing…</span></div>';
     } else if (sl.result) {
-      pic = IW.imgTag(sl.result, '', s.name) + '<span class="zoom" title="View larger"><i class="fa-solid fa-magnifying-glass"></i></span>';
+      pic = IW.imgTag(sl.result.images[sl.result.view], '', s.name) + '<span class="zoom" title="View larger"><i class="fa-solid fa-magnifying-glass"></i></span>';
     } else {
       pic = '<div class="slot-blank"><i class="fa-regular fa-image"></i><span>Ready to generate</span></div>';
     }
+    // ‹ 2 / 3 › above the name, only when the slot has more than one picture
+    // (an empty row otherwise, so every tile in a row stays the same height).
+    var many = sl.result && sl.result !== 'loading' && sl.result.images.length > 1;
+    var flip = many ? '<div class="img-flip"><button class="t-prev" title="Previous image"><i class="fa-solid fa-chevron-left"></i></button>' +
+      '<span>' + (sl.result.view + 1) + ' / ' + sl.result.images.length + '</span>' +
+      '<button class="t-next" title="Next image"><i class="fa-solid fa-chevron-right"></i></button></div>' : '<div class="img-flip"></div>';
     return '<div class="slot' + (s ? ' filled' : ' empty') + '" data-i="' + i + '">' +
       '<div class="slot-top"><span class="slot-num">#' + (i + 1) + '</span>' +
         '<span class="slot-tools">' +
@@ -135,7 +154,7 @@
                '<button class="t-clear" title="Clear this slot"><i class="fa-solid fa-trash"></i></button>' : '') +
           '<button class="t-remove" title="Remove this slot"><i class="fa-solid fa-xmark"></i></button>' +
         '</span></div>' +
-      '<div class="slot-pic">' + pic + '</div>' +
+      '<div class="slot-pic">' + pic + '</div>' + flip +
       (s ? '<div class="slot-name" title="Click to change style">' + esc(s.name) + '</div>' +
            '<div class="style-meta">' + IW.modelById(s.model).name + (s.version != null ? ' &middot; ' + IW.fmtVersion(s.version) : '') + ' &middot; ' + IW.modelById(s.model).cost + ' credits</div>'
          : '<div class="slot-name muted">Empty slot</div><div class="style-meta">&nbsp;</div>') +
@@ -147,7 +166,9 @@
 
     function drawFields() {
       IW.$('.t-fields', root).innerHTML = fieldsHtml();
-      IW.$$('input[name=tchar]', root).forEach(function (r) { r.checked = (r.value === 'yes') === T.prompt.character; });
+      IW.$('.t-per', root).addEventListener('change', function (e) { T.perStyle = +e.target.value; drawControls(); });
+
+    IW.$$('input[name=tchar]', root).forEach(function (r) { r.checked = (r.value === 'yes') === T.prompt.character; });
       IW.$$('.t-fields textarea', root).forEach(function (ta) {
         ta.addEventListener('input', function () { T.prompt[ta.getAttribute('data-k')] = ta.value; });
       });
@@ -157,7 +178,8 @@
       var n = filled().length, cost = totalCost();
       IW.$('.t-count', root).value = String(T.slots.length);
       IW.$('.t-cost', root).innerHTML = '<i class="fa-solid fa-coins"></i> ' + IW.fmtNum(cost) + ' credits';
-      IW.$('.t-cost-detail', root).textContent = n ? n + ' style' + (n === 1 ? '' : 's') + ' selected' + (T.slots.length > n ? ' · ' + (T.slots.length - n) + ' empty (free)' : '') : 'Choose at least one style';
+      IW.$('.t-per', root).value = String(T.perStyle);
+      IW.$('.t-cost-detail', root).textContent = n ? n + ' style' + (n === 1 ? '' : 's') + (T.perStyle > 1 ? ' × ' + T.perStyle + ' images' : '') + ' selected' + (T.slots.length > n ? ' · ' + (T.slots.length - n) + ' empty (free)' : '') : 'Choose at least one style';
       var gb = IW.$('.generate-btn', root);
       gb.disabled = !n || cost > IW.state.credits || T.slots.some(function (s) { return s.result === 'loading'; });
     }
@@ -195,6 +217,12 @@
       var s = slotStyle(sl);
       el.addEventListener('click', function (e) {
         if (e.target.closest('.slot-tools')) return;
+        if (e.target.closest('.img-flip')) {
+          var n = sl.result.images.length;
+          if (e.target.closest('.t-prev')) sl.result.view = (sl.result.view - 1 + n) % n;
+          if (e.target.closest('.t-next')) sl.result.view = (sl.result.view + 1) % n;
+          drawAll(); return;
+        }
         if (e.target.closest('.zoom') || (sl.result && sl.result !== 'loading' && e.target.closest('.slot-pic'))) { openResults(sl); return; }
         if (sl.result === 'loading') return;
         pick(sl);
@@ -214,10 +242,19 @@
       };
     }
 
+    // Enlarged view: side arrows step between styles, the buttons at the
+    // bottom step through the current style's pictures. Whatever picture you
+    // leave each style on is the one its tile shows afterwards.
     function openResults(sl) {
       var done = T.slots.filter(function (x) { return x.result && x.result !== 'loading'; });
-      var items = done.map(function (x) { var st = slotStyle(x); return { candidates: x.result, label: st.name + ' (' + IW.modelById(st.model).name + ')' }; });
-      IW.lightbox(items, done.indexOf(sl), 'Bulk Tester results');
+      var items = done.map(function (x) {
+        var st = slotStyle(x);
+        return { images: x.result.images, imageIndex: x.result.view, label: st.name + ' (' + IW.modelById(st.model).name + ')' };
+      });
+      IW.lightbox(items, done.indexOf(sl), 'Bulk Tester results', {
+        onImage: function (i, k) { done[i].result.view = k; },
+        onClose: drawAll,
+      });
     }
 
     // Count dropdown (agreed behaviour).
@@ -248,6 +285,8 @@
       });
     });
 
+    IW.$('.t-per', root).addEventListener('change', function (e) { T.perStyle = +e.target.value; drawControls(); });
+
     IW.$$('input[name=tchar]', root).forEach(function (r) {
       r.addEventListener('change', function () { T.prompt.character = r.value === 'yes'; drawFields(); });
     });
@@ -260,11 +299,14 @@
       drawAll();
       list.forEach(function (sl, k) {
         setTimeout(function () {
-          sl.result = resultCandidates(sl);
+          var imgs = [];
+          for (var k = 1; k <= T.perStyle; k++) imgs.push(resultCandidates(sl, k));
+          sl.result = { images: imgs, view: 0 };
           drawAll();
         }, 900 + k * 350 + Math.random() * 400);
       });
-      IW.toast('Generating ' + list.length + ' picture' + (list.length === 1 ? '' : 's') + ' — ' + cost + ' credits', 'fa-wand-magic-sparkles');
+      var pics = list.length * T.perStyle;
+      IW.toast('Generating ' + pics + ' picture' + (pics === 1 ? '' : 's') + ' — ' + cost + ' credits', 'fa-wand-magic-sparkles');
     });
 
     IW.$('.go-back', root).onclick = function () { if (history.length > 1) history.back(); else location.hash = '#/'; };
