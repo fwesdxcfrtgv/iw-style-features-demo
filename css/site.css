@@ -352,3 +352,10 @@ textarea.field { font-size: 15px; line-height: 1.55; resize: vertical; }
   .credits .bars { display: none; }
   .sample-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Square logo on phones, as the site does at <= 600px (favicon_wiki.png). */
+.logo-square { display: none; }
+@media (max-width: 600px) {
+  .logo-wide { display: none; }
+  .logo-square { display: block; height: 42px; top: 5px; border-radius: 8px; }
+}

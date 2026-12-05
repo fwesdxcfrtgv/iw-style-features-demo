@@ -14,7 +14,7 @@
   <!-- Unofficial proposal demo: keep it out of search results. -->
   <meta name="robots" content="noindex, nofollow">
   <title>Infinite Worlds — Style Features Demo</title>
-  <link rel="icon" href="assets/official/logo.png">
+  <link rel="icon" href="assets/official/logo-square.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <!-- The site's own fonts: Special Elite (headings), DM Sans (UI), Open Sans (body). -->
@@ -32,7 +32,9 @@
       <button class="menu-btn"><i class="fa-solid fa-bars"></i> Menu</button>
       <!-- DEMO ONLY: puts every style, count and setting back to the start. -->
       <button class="demo-reset" title="Demo only: undo everything you've changed and go back to the home page"><i class="fa-solid fa-rotate-left"></i><span>Reset demo</span></button>
-      <img class="logo" src="assets/official/logo.png" alt="Infinite Worlds">
+      <!-- Wide logo on desktop; the site swaps to its square logo at <= 600px (PHONE_MAX_WIDTH in the site's TopBar code). -->
+      <img class="logo logo-wide" src="assets/official/logo.png" alt="Infinite Worlds">
+      <img class="logo logo-square" src="assets/official/logo-square.png" alt="Infinite Worlds">
       <div class="topbar-right">
         <div class="credits" title="Credits"><i class="fa-solid fa-coins coin"></i><span id="credit-count">3,077</span><span class="bars">|||</span></div>
         <i class="fa-solid fa-circle-user account" title="Account"></i>

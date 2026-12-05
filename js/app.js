@@ -268,7 +268,7 @@ window.IW = window.IW || {};
   }
   function wireTopbar() {
     $('.menu-btn').addEventListener('click', function () { toggleMainMenu(); });
-    $('.logo').addEventListener('click', function () { location.hash = '#/'; });
+    $$('.logo').forEach(function (l) { l.addEventListener('click', function () { location.hash = '#/'; }); });
     $$('.main-menu .mi').forEach(function (mi) {
       mi.addEventListener('click', function () {
         toggleMainMenu(false);
