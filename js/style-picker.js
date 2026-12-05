@@ -11,10 +11,13 @@
      • Your styles show their version and a small globe when published.
      • The card menu for your own styles gains "Publish…" / "Manage published".
      • A new last group, TOP COMMUNITY STYLES: the 10 highest-Trending
-       community styles. Its model chips (All + each model) narrow it to the
-       top 10 for one model; picking a model in Standard styles does the same,
-       and vice versa. They can be previewed, applied, added or customized
+       community styles. They can be previewed, applied, added or customized
        straight from here without visiting Community styles.
+     • ONE row of image-model chips sits at the top, under the search box,
+       and filters every group at once (Your, Imported, Standard and Top
+       community styles). It adds an "All models" chip. With a model picked,
+       Top community styles is the top 10 for that model.
+     • Author names link to the author's profile.
    Everything else (layout, groups, model chips, sample picker, preview, card
    menus) copies the live picker so the screenshots read as the real thing.
 
@@ -28,16 +31,18 @@
   var esc = function (s) { return IW.esc(s == null ? '' : s); };
   var lib = IW.lib;
 
-  var pickerState = { sample: 'Knight', model: 'gryphon', topModel: 'all', search: '', folded: {} };
+  var pickerState = { sample: 'Knight', model: 'gryphon', search: '', folded: {} };
   var TOP_N = 10;
 
   // #help "Top" = the same Trending score Community styles sorts by. On the
   //       site this would be a cached server query per model.
   function topCommunity() {
-    return IW.community.filter(function (c) { return pickerState.topModel === 'all' || c.model === pickerState.topModel; })
+    return IW.community.filter(modelOk)
       .sort(function (a, b) { return b.trending - a.trending; })
       .slice(0, TOP_N);
   }
+
+  function modelOk(s) { return pickerState.model === 'all' || s.model === pickerState.model; }
 
   function findAll() {
     return IW.myStyles.concat(IW.imported, IW.standard);
@@ -74,7 +79,7 @@
         '<span class="zoom" title="Preview"><i class="fa-solid fa-magnifying-glass"></i></span>' + badges + '</div>' +
         '<div class="name-row"><div class="style-name" title="' + esc(s.name) + '">' + esc(s.name) + '</div>' +
         '<button class="card-menu-btn" title="More"><i class="fa-solid fa-ellipsis-vertical"></i></button></div>' +
-        '<div class="style-meta">' + meta + (kind === 'imported' || kind === 'community' ? ' &middot; ' + esc(s.author) : '') + '</div>' +
+        '<div class="style-meta">' + meta + (kind === 'imported' || kind === 'community' ? ' &middot; ' + IW.userLink(s.author) : '') + '</div>' +
         (kind === 'community' ? '<div class="style-meta top-stats"><i class="fa-solid fa-heart"></i> ' + IW.fmtNum(s.likes) + ' &nbsp;<i class="fa-solid fa-plus"></i> ' + IW.fmtNum(s.adds) + '</div>' : '') +
         '</div>';
     }
@@ -87,6 +92,7 @@
 
     function group(key, title, list, kind, extraHead, tail, note) {
       var folded = pickerState.folded[key];
+      list = list.filter(modelOk);
       var shown = list.filter(matches);
       var html = '<div class="style-group-h"><i class="fa-solid ' + (folded ? 'fa-chevron-right' : 'fa-chevron-down') + ' fold" data-fold="' + key + '"></i>' + title +
         (kind === 'imported' && list.length ? ' <span class="count">(' + list.length + ')</span>' : '') +
@@ -94,25 +100,23 @@
       if (folded) return html;
       html += extraHead || '';
       if (!shown.length && !tail) {
-        return html + '<div class="empty-note">' + (pickerState.search ? 'No matches.' : (kind === 'imported'
+        return html + '<div class="empty-note">' + (pickerState.search ? 'No matches.' : (kind === 'imported' && !IW.imported.length
           ? 'Styles you add from <a data-go="#/styles">Community styles</a> appear here. They stay linked to their author, so you’ll see when there’s a new version.'
-          : 'None yet.')) + '</div>';
+          : pickerState.model !== 'all' ? 'No ' + IW.modelById(pickerState.model).name + ' styles here. Pick another model above.' : 'None yet.')) + '</div>';
       }
       return html + '<div class="style-gallery">' + shown.map(function (s) { return card(s, kind, list.indexOf(s)); }).join('') + (pickerState.search ? '' : (tail || '')) + '</div>';
     }
 
     function render() {
       var cur = lib.findAny(IW.state.currentStyleId);
-      var chips = '<div class="model-chips">' + IW.MODELS.map(function (m) {
-        return '<button class="chip' + (m.id === pickerState.model ? ' on' : '') + '" data-model="' + m.id + '">' + m.name + '</button>';
-      }).join('') + '</div>';
-      var newCard = '<div class="new-card" data-new="1"><i class="fa-solid fa-plus"></i>Create a new style</div>';
-      var std = IW.standard.filter(function (s) { return s.model === pickerState.model; });
-      var topChips = '<div class="model-chips"><button class="chip' + (pickerState.topModel === 'all' ? ' on' : '') + '" data-top-model="all">All models</button>' +
+      // One model filter for every group (see header).
+      var chips = '<div class="model-chips picker-models"><span class="lbl">Image model</span>' +
+        '<button class="chip' + (pickerState.model === 'all' ? ' on' : '') + '" data-model="all">All models</button>' +
         IW.MODELS.map(function (m) {
-          return '<button class="chip' + (m.id === pickerState.topModel ? ' on' : '') + '" data-top-model="' + m.id + '">' + m.name + '</button>';
+          return '<button class="chip' + (m.id === pickerState.model ? ' on' : '') + '" data-model="' + m.id + '">' + m.name + '</button>';
         }).join('') + '</div>';
-      var topNote = 'Trending &middot; ' + (pickerState.topModel === 'all' ? 'all models' : IW.modelById(pickerState.topModel).name);
+      var newCard = '<div class="new-card" data-new="1"><i class="fa-solid fa-plus"></i>Create a new style</div>';
+      var topNote = 'Trending &middot; ' + (pickerState.model === 'all' ? 'all models' : IW.modelById(pickerState.model).name);
       var sel = lib.findAny(selectedId);
 
       layer.box.innerHTML =
@@ -126,10 +130,11 @@
         '<div class="style-list-well">' +
           '<div class="picker-toolbar"><input class="field search" placeholder="Search styles" value="' + esc(pickerState.search) + '">' +
           '<button class="sample-select"><i class="fa-regular fa-image"></i>Sample image: ' + pickerState.sample + ' <i class="fa-solid fa-caret-down" style="font-size:11px"></i></button></div>' +
+          chips +
           group('own', 'Your styles', IW.myStyles, 'own', '', newCard) +
           group('imported', 'Imported styles <span class="new-badge">New</span>', IW.imported, 'imported') +
-          group('standard', 'Standard styles', std, 'standard', chips) +
-          group('top', 'Top community styles <span class="new-badge">New</span>', topCommunity(), 'community', topChips +
+          group('standard', 'Standard styles', IW.standard, 'standard') +
+          group('top', 'Top community styles <span class="new-badge">New</span>', topCommunity(), 'community',
             '<div class="top-more">The ' + TOP_N + ' trending styles right now. <a data-go="#/styles">Browse all community styles</a></div>', '', topNote) +
         '</div>' +
         '<div class="modal-actions"><button class="btn plain cancel">Cancel</button>' +
@@ -204,7 +209,7 @@
       function draw() {
         var st = list[i];
         var kind = lib.kindOf(st);
-        var sub = kind === 'standard' ? 'Standard style' : kind === 'community' ? 'Top community style &middot; by ' + esc(st.author) + ' &middot; ' + IW.fmtVersion(st.version) : kind === 'imported' ? 'Imported style &middot; by ' + esc(st.author) + ' &middot; ' + IW.fmtVersion(st.version) : 'Your style &middot; ' + IW.fmtVersion(st.version);
+        var sub = kind === 'standard' ? 'Standard style' : kind === 'community' ? 'Top community style &middot; by ' + IW.userLink(st.author) + ' &middot; ' + IW.fmtVersion(st.version) : kind === 'imported' ? 'Imported style &middot; by ' + IW.userLink(st.author) + ' &middot; ' + IW.fmtVersion(st.version) : 'Your style &middot; ' + IW.fmtVersion(st.version);
         var hasPic = kind !== 'own' || st.previewsReady;
         pv.box.innerHTML =
           '<div class="preview-head"><button class="nav prev"><i class="fa-solid fa-chevron-left"></i>Previous<br>style</button>' +
@@ -248,16 +253,7 @@
         f.onclick = function () { var k = f.getAttribute('data-fold'); pickerState.folded[k] = !pickerState.folded[k]; rerender(); };
       });
       IW.$$('[data-model]', box).forEach(function (c) {
-        // Picking a model for Standard styles also narrows Top community styles.
-        c.onclick = function () { pickerState.model = c.getAttribute('data-model'); pickerState.topModel = pickerState.model; rerender(); };
-      });
-      IW.$$('[data-top-model]', box).forEach(function (c) {
-        c.onclick = function () {
-          var m = c.getAttribute('data-top-model');
-          pickerState.topModel = m;
-          if (m !== 'all') pickerState.model = m;
-          rerender();
-        };
+        c.onclick = function () { pickerState.model = c.getAttribute('data-model'); rerender(); };
       });
       var nc = IW.$('[data-new]', box);
       if (nc) nc.onclick = function () { IW.newStyle(function () { rerender(); }); };

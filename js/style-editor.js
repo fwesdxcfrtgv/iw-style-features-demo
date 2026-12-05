@@ -157,11 +157,13 @@
   //   "<original name>" by <original author>
   //   The original author is never dropped, however many times a style is
   //   copied and re-published (the copy carries the first author forward).
+  //   The style name opens the original style; the author name opens the
+  //   author's profile.
   IW.basedOnLine = function (b) {
     if (!b) return '';
     return '<div class="based-on" title="This style was customised from another style. The original’s author is always credited.">' +
       '<div class="bo1"><i class="fa-solid fa-code-branch"></i>Edited style based on</div>' +
-      '<div class="bo2">“<b>' + esc(b.name) + '</b>” by <b class="bo-author">' + esc(b.author) + '</b></div></div>';
+      '<div class="bo2">“' + IW.styleLink(b.id, b.name) + '” by ' + IW.userLink(b.author, 'bo-author') + '</div></div>';
   };
 
   // Large picture viewer with arrows. items: [{ candidates:[...], label }]
@@ -468,7 +470,7 @@
       layer.box.innerHTML =
         '<div class="modal-title">' + (opts.isNew ? 'New style' : 'Edit style') + '</div>' +
         '<div class="editor-scroll">' +
-        '<div class="ed-byline">by <b>' + esc(draft.author || IW.ME.name) + '</b>' + IW.basedOnLine(draft.basedOn) + '</div>' +
+        '<div class="ed-byline">by ' + IW.userLink(draft.author || IW.ME.name) + IW.basedOnLine(draft.basedOn) + '</div>' +
         '<div class="ed-section">Details</div>' +
         '<div class="ed-row-2"><div><div class="ed-caption">Name</div><input class="field" data-k="name" value="' + esc(draft.name) + '"></div>' +
         '<div class="ver-wrap"><div class="ed-caption">Version <span class="new-badge">New</span> <i class="fa-solid fa-circle-info info" title="Goes up by 0.01 each time you save changes. You can also type your own."></i></div>' +
@@ -712,14 +714,16 @@
         '<div class="viewer-head">' +
           '<div class="vh-title"><h2>' + esc(style.name) + '</h2>' + (showVer ? '<span class="ver-badge">' + IW.fmtVersion(style.version) + '</span>' : '') + '</div>' +
           '<div class="vh-model">' + IW.modelById(style.model).name + (kind === 'standard' ? ' &middot; Standard style' : '') + (kind === 'imported' ? ' &middot; Imported style' : '') + '</div>' +
-          (kind !== 'standard' ? '<div class="vh-by">by <b>' + esc(style.author) + '</b>' + IW.basedOnLine(style.basedOn) + '</div>' : '') +
+          (kind !== 'standard' ? '<div class="vh-by">by ' + IW.userLink(style.author) + IW.basedOnLine(style.basedOn) + '</div>' : '') +
           '<div class="vh-tags">' + IW.tagChips(style.tags) + '</div>' +
+          // NEW: Created / Updated / Report, as at the foot of a world's description.
+          (c ? IW.datesLine(c.publishedAt, c.updatedAt, '“' + c.name + '” by ' + c.author, 'vh-dates') : '') +
           '<div class="vh-actions">' + statsBar() + '<span class="spacer"></span>' +
             (c && !lib.isMine(c) && kind === 'community' ? '<button class="btn small primary add-btn">' + addLabel + '</button>' : '') +
             '<button class="btn small customize"><i class="fa-regular fa-copy"></i>Customize</button>' +
           '</div>' +
           (upd ? '<div class="update-box"><button class="btn update-btn"><i class="fa-solid fa-circle-arrow-up"></i>Update Style</button>' +
-            '<div><b>' + esc(style.author) + '</b> has published ' + IW.fmtVersion(c.version) + ' of this style. You have ' + IW.fmtVersion(style.version) + '.' +
+            '<div>' + IW.userLink(style.author) + ' has published ' + IW.fmtVersion(c.version) + ' of this style. You have ' + IW.fmtVersion(style.version) + '.' +
             '<div class="ed-explain" style="margin:2px 0 0">You can replace your copy with the new version, or add the new version alongside it.</div></div></div>' : '') +
           (kind === 'imported' ? '<div class="ed-explain readonly-note"><i class="fa-solid fa-lock"></i> Imported styles can’t be edited. Use <b>Customize</b> to make an editable copy — the original author stays credited.</div>' : '') +
         '</div>' +

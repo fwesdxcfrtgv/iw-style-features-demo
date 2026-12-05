@@ -17,6 +17,11 @@
      ♥ likes (click to like), + adds (click to add to your library), and a
      globe for how many worlds use it as their default style (read-only).
 
+   • Each card ends with "Created: 7 Mar 2026 · Updated: 9 Apr 2026 ⚑ Report",
+     copied from the foot of a world's description in the world browser.
+     Updated only shows if the style changed on a later day.
+   • Author names (and "based on" style names) are links: see app.js.
+
    • Page navigation (top and bottom) copies the world browser's pager:
      "1-20 of 1,267   Page Size [20]   Prev 1 2 3 4 5 Next". Page sizes are
      20 / 40 / 60 / 80 / 100. Any change to search, sort or filters goes
@@ -47,7 +52,8 @@
 
   // The world browser's pager: range, page size, Prev, a window of 5 page
   // numbers around the current page, Next. Prev/Next hide when unusable.
-  function pagerHtml(total) {
+  // #help Shared with the profile page: any state object with page/perPage.
+  function pagerHtml(total, view) {
     var pages = Math.max(1, Math.ceil(total / view.perPage));
     var from = total ? (view.page - 1) * view.perPage + 1 : 0;
     var to = Math.min(total, view.page * view.perPage);
@@ -63,6 +69,31 @@
       nums +
       (view.page < pages ? '<button class="pg-btn" data-page="' + (view.page + 1) + '">Next</button>' : '');
   }
+  // Fills every .cs-pager inside root and wires it. Returns the slice to show.
+  IW.pager = function (root, view, list, draw) {
+    var pages = Math.max(1, Math.ceil(list.length / view.perPage));
+    if (view.page > pages) view.page = pages;
+    IW.$$('.cs-pager', root).forEach(function (pg) {
+      pg.innerHTML = list.length ? pagerHtml(list.length, view) : '';
+      IW.$$('.pg-btn', pg).forEach(function (b) {
+        b.onclick = function () {
+          view.page = +b.getAttribute('data-page');
+          draw();
+          // From the bottom pager, jump back up to the first row.
+          if (pg.classList.contains('bottom')) IW.$('.cs-pager.top', root).scrollIntoView({ block: 'start' });
+        };
+      });
+      var sz = IW.$('.pg-size-sel', pg);
+      if (sz) sz.onchange = function () {
+        // Keep the first item on screen in view when the size changes.
+        var first = (view.page - 1) * view.perPage;
+        view.perPage = +sz.value;
+        view.page = Math.floor(first / view.perPage) + 1;
+        draw();
+      };
+    });
+    return list.slice((view.page - 1) * view.perPage, view.page * view.perPage);
+  };
 
   function results() {
     var q = view.search.trim().toLowerCase();
@@ -88,22 +119,47 @@
     return list.sort(function (a, b) { return key(b) - key(a); });
   }
 
-  function card(s) {
+  // #help Also used by the profile page (IW.styleCard / IW.wireStyleCard).
+  function card(s, sample, extra) {
     var inLib = lib.inLibrary(s.id);
     var mine = lib.isMine(s);
     return '<div class="cs-card" data-id="' + s.id + '">' +
-      '<div class="style-pic open-view">' + IW.styleImg(s, view.sample) +
+      '<div class="style-pic open-view">' + IW.styleImg(s, sample || view.sample) + (extra || '') +
         '<span class="ver-on-pic">' + IW.fmtVersion(s.version) + '</span>' +
         (mine ? '<span class="mine-on-pic">Yours</span>' : '') + '</div>' +
       '<div class="cs-name open-view">' + esc(s.name) + ' <span class="cs-model">(' + IW.modelById(s.model).name + ')</span></div>' +
-      '<div class="cs-by">by <b>' + esc(s.author) + '</b>' +
+      '<div class="cs-by">by ' + IW.userLink(s.author) +
         (s.basedOn ? ' <span class="edited-ico" title="Edited style based on “' + esc(s.basedOn.name) + '” by ' + esc(s.basedOn.author) + '"><i class="fa-solid fa-code-branch"></i></span>' : '') + '</div>' +
       '<div class="stat-bar">' +
         '<button class="stat like' + (s.liked ? ' on' : '') + '" title="' + (s.liked ? 'Unlike' : 'Like') + '"><i class="fa-' + (s.liked ? 'solid' : 'regular') + ' fa-heart"></i><span>' + IW.fmtNum(s.likes) + '</span></button>' +
         '<button class="stat add' + (inLib ? ' on' : '') + '"' + (mine ? ' disabled' : '') + ' title="' + (mine ? 'Your own style' : inLib ? 'In your styles — click to remove' : 'Add to your styles') + '"><i class="fa-solid ' + (inLib ? 'fa-check' : 'fa-plus') + '"></i><span>' + IW.fmtNum(s.adds) + '</span></button>' +
         '<span class="stat" title="Default style of ' + s.worldUses + ' worlds"><i class="fa-solid fa-earth-americas"></i><span>' + IW.fmtNum(s.worldUses) + '</span></span>' +
-      '</div></div>';
+      '</div>' +
+      IW.datesLine(s.publishedAt, s.updatedAt, '“' + s.name + '” by ' + s.author, 'card') +
+      '</div>';
   }
+  IW.styleCard = card;
+
+  function wireCard(el, draw) {
+    var s = lib.community(el.getAttribute('data-id'));
+    IW.$$('.open-view', el).forEach(function (o) {
+      o.onclick = function () { IW.openViewer(s, { onChange: draw }); };
+    });
+    IW.$('.stat.like', el).onclick = function () { lib.toggleLike(s); draw(); };
+    IW.$('.stat.add', el).onclick = function () {
+      if (lib.isMine(s)) return;
+      if (lib.inLibrary(s.id)) {
+        IW.confirm('Remove from your styles?', 'Remove <b>' + esc(s.name) + '</b> from your Imported styles?', 'Remove', 'danger').then(function (ok) {
+          if (ok) { lib.importedCopies(s.id).forEach(lib.removeFromLibrary); draw(); }
+        });
+      } else {
+        lib.addToLibrary(s);
+        IW.toast('Added “' + esc(s.name) + '” to your Imported styles', 'fa-plus');
+        draw();
+      }
+    };
+  }
+  IW.wireStyleCard = wireCard;
 
   // ---------------------------------------------------------------------------
   // Browse Community Styles
@@ -147,52 +203,11 @@
       IW.$('.sort-help', root).innerHTML = esc(s.help) + ' <i class="fa-solid fa-circle-info"></i>';
       IW.$('.sv', root).textContent = view.sample;
       IW.$('.tag-count', root).textContent = view.tags.length ? '(' + view.tags.length + ')' : '';
-      var pages = Math.max(1, Math.ceil(list.length / view.perPage));
-      if (view.page > pages) view.page = pages;
-      var shown = list.slice((view.page - 1) * view.perPage, view.page * view.perPage);
-      IW.$$('.cs-pager', root).forEach(function (pg) {
-        pg.innerHTML = list.length ? pagerHtml(list.length) : '';
-        IW.$$('.pg-btn', pg).forEach(function (b) {
-          b.onclick = function () {
-            view.page = +b.getAttribute('data-page');
-            draw();
-            // From the bottom pager, jump back up to the first row.
-            if (pg.classList.contains('bottom')) IW.$('.cs-pager.top', root).scrollIntoView({ block: 'start' });
-          };
-        });
-        var sz = IW.$('.pg-size-sel', pg);
-        if (sz) sz.onchange = function () {
-          // Keep the first style on screen in view when the size changes.
-          var first = (view.page - 1) * view.perPage;
-          view.perPage = +sz.value;
-          view.page = Math.floor(first / view.perPage) + 1;
-          draw();
-        };
-      });
-      IW.$('.cs-grid', root).innerHTML = list.length ? shown.map(card).join('') :
+      var shown = IW.pager(root, view, list, draw);
+      IW.$('.cs-grid', root).innerHTML = list.length ? shown.map(function (x) { return card(x); }).join('') :
         '<div class="cs-empty">' + (view.sort === 'liked-mine' ? 'You haven’t liked any styles that match.' : 'No styles match. Try fewer tags or a different search.') + '</div>';
-      IW.$$('.cs-card', root).forEach(wireCard);
+      IW.$$('.cs-card', root).forEach(function (el) { wireCard(el, draw); });
     }
-    function wireCard(el) {
-      var s = lib.community(el.getAttribute('data-id'));
-      IW.$$('.open-view', el).forEach(function (o) {
-        o.onclick = function () { IW.openViewer(s, { onChange: draw }); };
-      });
-      IW.$('.stat.like', el).onclick = function () { lib.toggleLike(s); draw(); };
-      IW.$('.stat.add', el).onclick = function () {
-        if (lib.isMine(s)) return;
-        if (lib.inLibrary(s.id)) {
-          IW.confirm('Remove from your styles?', 'Remove <b>' + esc(s.name) + '</b> from your Imported styles?', 'Remove', 'danger').then(function (ok) {
-            if (ok) { lib.importedCopies(s.id).forEach(lib.removeFromLibrary); draw(); }
-          });
-        } else {
-          lib.addToLibrary(s);
-          IW.toast('Added “' + esc(s.name) + '” to your Imported styles', 'fa-plus');
-          draw();
-        }
-      };
-    }
-
     function drawTags() {
       var box = IW.$('.tag-filter-box', root);
       box.hidden = !view.tagsOpen;
@@ -258,6 +273,7 @@
           '<a class="back-link" href="#/styles"><i class="fa-solid fa-arrow-left"></i>&nbsp; Back to Community styles</a>' +
           '<h1 class="page-title">Your Community Styles</h1>' +
           '<p class="center">Styles you’ve published. To publish another, open it in <a class="open-picker">your styles</a>, then use <b>Publish</b> in the editor.</p>' +
+          '<p class="center"><a href="' + IW.profileHash(IW.ME.name) + '"><i class="fa-solid fa-id-badge"></i> View your public profile</a> &middot; choose which styles to showcase there.</p>' +
           (list.length ? list.map(row).join('') : '<div class="cs-empty">You haven’t published any styles yet.</div>') +
           '</div>';
         IW.$('.open-picker', root).onclick = function () { IW.openPicker({ mode: 'apply' }); };
@@ -334,7 +350,7 @@
   function openStats(l) {
     var cost = IW.modelById(l.model).cost;
     var daily = IW.fakeDaily(l.likes + l.adds, 30);
-    var images = daily.reduce(function (a, b) { return a + b; }, 0) * 4 + l.adds * 9;
+    var images = IW.styleImages(l);
     var turns = Math.round(images / 1.27);
     var players = Math.round(l.adds * 0.85 + l.worldUses * 6);
     var avg = (images / turns).toFixed(2);

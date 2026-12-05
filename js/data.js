@@ -331,6 +331,102 @@ window.IW = window.IW || {};
     return out;
   };
 
+  // All-time pictures drawn with a published style. Shared by the Stats popup
+  // and the profile page so the two always agree.
+  IW.styleImages = function (l) {
+    return IW.fakeDaily(l.likes + l.adds, 30).reduce(function (a, b) { return a + b; }, 0) * 4 + l.adds * 9;
+  };
+
+  // ---------------------------------------------------------------------------
+  // NEW: COMMUNITY WORLDS, so profile pages have worlds to list.
+  // #help Entirely invented, from word lists with a fixed seed, so every load
+  //       is the same. Every style author also gets 1–8 worlds. Covers reuse
+  //       the site's own example-world pictures and style thumbnails. On the
+  //       site this is the existing published-worlds table.
+  // ---------------------------------------------------------------------------
+  IW.WORLD_TAGS = [
+    ['Fantasy', '🧙'], ['Sci-Fi', '🚀'], ['Mystery', '🔍'], ['Horror', '👻'], ['Romance', '💕'], ['Adventure', '🗺️'],
+    ['Magic', '✨'], ['Modern Day', '🏙️'], ['School/College', '🎓'], ['Survival', '🏕️'], ['Supernatural', '🕯️'],
+    ['Slice-of-Life', '☕'], ['Post-Apocalyptic', '☢️'], ['Pirates', '🏴‍☠️'], ['Comedy', '🎭'], ['Historical', '🏛️'],
+  ].map(function (t) { return { name: t[0], icon: t[1] }; });
+  var W_START = ['The', 'Beyond the', 'Beneath the', 'Return to the', 'Secrets of the', 'Escape from the', 'Heirs of the', 'Night at the'];
+  var W_ADJ = ['Clockwork', 'Sunken', 'Forgotten', 'Burning', 'Silent', 'Crimson', 'Hollow', 'Starlit', 'Shattered', 'Gilded', 'Frozen',
+    'Haunted', 'Endless', 'Iron', 'Whispering', 'Neon', 'Last', 'Wandering'];
+  var W_NOUN = ['Academy', 'Kingdom', 'Station', 'Library', 'Harbour', 'Citadel', 'Carnival', 'Expedition', 'Archive', 'Frontier',
+    'Manor', 'Colony', 'Labyrinth', 'Court', 'Railway', 'Island', 'Observatory', 'Guild'];
+  var W_HOOK = [
+    'You arrive with nothing but a borrowed name and a letter you were told never to open.',
+    'A storm strands you somewhere that does not appear on any map, and the locals seem to have been expecting you.',
+    'Your first day on the job goes wrong in every way that matters, and one way nobody could have predicted.',
+    'An old friend sends a single word in the middle of the night: run.',
+    'The rules here are simple, everyone says. Nobody agrees on what they are.',
+    'You wake up with a debt, a map, and a talking cat who insists it is your lawyer.',
+  ];
+  var W_GOAL = [
+    'Find out who you can trust before the season turns.',
+    'Build alliances, uncover the truth, and decide what you are willing to lose.',
+    'Survive long enough to learn why you were chosen.',
+    'Every choice reshapes the world, and the world remembers.',
+    'Romance, rivalry and ruin are all on the table.',
+  ];
+  var COVERS = ['assets/official/worlds/college-of-magic.webp', 'assets/official/worlds/outbreak.jpg', 'assets/official/worlds/tortuga.jpg',
+    'assets/official/worlds/hogwarts-professor.jpg'];
+  for (var ci = 0; ci < 23; ci++) COVERS.push('assets/official/style-thumbs/thumb-' + (ci < 10 ? '0' : '') + ci + '.webp');
+
+  var wseed = 777;
+  function wr() { wseed = (wseed * 1103515245 + 12345) % 2147483648; return wseed / 2147483648; }
+  function wpick(a) { return a[Math.floor(wr() * a.length)]; }
+  function wint(lo, hi) { return lo + Math.floor(wr() * (hi - lo + 1)); }
+
+  var authorNames = [];
+  IW.community.forEach(function (c) { if (authorNames.indexOf(c.author) < 0) authorNames.push(c.author); });
+  IW.worlds = [];
+  authorNames.forEach(function (name) {
+    var n = name === IW.ME.name ? 3 : wint(1, 8);
+    var big = !IW.community.find(function (c) { return c.author === name && c.filler; }); // hand-made authors get busier worlds
+    for (var k = 0; k < n; k++) {
+      var tg = [], tc = wint(2, 5);
+      while (tg.length < tc) { var t = wpick(IW.WORLD_TAGS).name; if (tg.indexOf(t) < 0) tg.push(t); }
+      var made = wint(20, 700);
+      IW.worlds.push({
+        id: 'w' + IW.worlds.length, author: name, authorId: 'u-' + name.toLowerCase(),
+        title: wpick(W_START) + ' ' + wpick(W_ADJ) + ' ' + wpick(W_NOUN),
+        version: Math.round((1 + wint(0, 30) / 100) * 100) / 100,
+        tags: tg, img: wpick(COVERS),
+        text: wpick(W_HOOK) + ' ' + wpick(W_GOAL),
+        turns: big ? wint(400, 14000) : wint(20, 2400),
+        createdAt: NOW - made * DAY,
+        updatedAt: wr() < 0.4 ? NOW - made * DAY : NOW - wint(1, made) * DAY,
+        liked: false,
+      });
+    }
+  });
+  IW.worlds.forEach(function (w) { if (w.authorId === 'u-' + IW.ME.name.toLowerCase()) w.authorId = IW.ME.id; });
+
+  // ---------------------------------------------------------------------------
+  // NEW: profile showcases — up to 4 worlds and 4 styles a player pins to the
+  // top of their profile. Other players' picks are preset (their most played
+  // / most added); yours start with one style so the empty slots show.
+  // ---------------------------------------------------------------------------
+  IW.SHOWCASE_MAX = 4;
+  IW.profiles = {};
+  IW.profileFor = function (name) {
+    if (!IW.profiles[name]) {
+      var ws = IW.worlds.filter(function (w) { return w.author === name; }).sort(function (a, b) { return b.turns - a.turns; });
+      var ss = IW.community.filter(function (c) { return c.author === name; }).sort(function (a, b) { return b.adds - a.adds; });
+      var take = name.length % 3 + 2; // 2–4, so profiles differ
+      IW.profiles[name] = {
+        worldShowcase: ws.slice(0, Math.min(take, ws.length)).map(function (w) { return w.id; }),
+        styleShowcase: ss.slice(0, Math.min(take, ss.length)).map(function (c) { return c.id; }),
+        joinedAt: Math.min.apply(null, ws.map(function (w) { return w.createdAt; }).concat(ss.map(function (c) { return c.publishedAt; }), [NOW])) - 30 * DAY,
+      };
+    }
+    return IW.profiles[name];
+  };
+  IW.profileFor(IW.ME.name);
+  IW.profiles[IW.ME.name].worldShowcase = [];
+  IW.profiles[IW.ME.name].styleShowcase = ['c-m4'];
+
   IW.NOW = NOW;
   IW.DAY = DAY;
 })(window.IW);

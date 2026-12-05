@@ -12,6 +12,7 @@
      #/styles      NEW  Browse Community Styles
      #/my-styles   NEW  Manage your community styles
      #/tester      NEW  Style Bulk Tester
+     #/user/<name> NEW  A player's public profile (worlds + styles)
 ============================================================================= */
 
 window.IW = window.IW || {};
@@ -28,8 +29,12 @@ window.IW = window.IW || {};
   // ---------------------------------------------------------------------------
   IW.fmtVersion = function (v) { return v === null || v === undefined ? '' : 'v' + Number(v).toFixed(2); };
   IW.fmtNum = function (n) { return Number(n).toLocaleString('en-US'); };
+  // "7 Jan 2025" / "12 Feb 2026", as the world browser shows dates. Built by
+  // hand because some browsers write September as "Sept" in en-GB.
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   IW.fmtDate = function (t) {
-    return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    var d = new Date(t);
+    return d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
   };
   IW.uid = function (p) { return (p || 'x') + Math.random().toString(36).slice(2, 9); };
 
@@ -50,6 +55,77 @@ window.IW = window.IW || {};
   IW.demoOnly = function (what) {
     IW.toast((what ? what + ' — ' : '') + 'not part of this demo', 'fa-circle-info', 'demo');
   };
+
+  // ---------------------------------------------------------------------------
+  // NEW: links to people and styles, usable anywhere.
+  // #help Every username on the site becomes a link to that player's profile
+  //       (#/user/<name>). On the live site, clicking a name in the world
+  //       browser only filters the list to that author; this replaces that.
+  //       A style name link (e.g. in "Edited style based on ...") opens that
+  //       style. One delegated click handler serves every link, including
+  //       ones drawn later, so callers only need IW.userLink / IW.styleLink.
+  // ---------------------------------------------------------------------------
+  var NO_PROFILE = { 'Infinite Worlds': true };   // official content, no profile page
+  IW.userLink = function (name, cls) {
+    var n = IW.esc(name || '');
+    if (!name || NO_PROFILE[name]) return '<b class="' + (cls || '') + '">' + n + '</b>';
+    return '<a class="user-link ' + (cls || '') + '" data-user="' + n + '" title="View ' + n + '’s profile">' + n + '</a>';
+  };
+  IW.styleLink = function (id, name) {
+    return '<a class="style-link" data-style="' + IW.esc(id || '') + '" title="Open this style">' + IW.esc(name || '') + '</a>';
+  };
+  IW.profileHash = function (name) { return '#/user/' + encodeURIComponent(name); };
+  // Capture phase, so a link inside a clickable card follows the link
+  // instead of also selecting / opening the card.
+  document.addEventListener('click', function (e) {
+    var u = e.target.closest && e.target.closest('[data-user]');
+    var st = e.target.closest && e.target.closest('[data-style]');
+    if (!u && !st) return;
+    e.preventDefault(); e.stopPropagation();
+    if (u) {
+      var h = IW.profileHash(u.getAttribute('data-user'));
+      if (location.hash === h) { IW.closeAllModals(); window.scrollTo(0, 0); }
+      else location.hash = h;
+      return;
+    }
+    var s = IW.lib.findAny(st.getAttribute('data-style'));
+    if (!s) { IW.toast('That style is no longer published', 'fa-circle-info'); return; }
+    IW.openViewer(s, { onChange: function () { if (current && current.refresh) current.refresh(); } });
+  }, true);
+
+  // ---------------------------------------------------------------------------
+  // NEW: "Created / Updated / Report" footer, copied from the world browser
+  // ("World Browser Supplied Information.png"). Updated only shows when the
+  // item was changed on a later day than it was created, as on the site.
+  // ---------------------------------------------------------------------------
+  IW.datesLine = function (created, updated, what, cls) {
+    var same = IW.fmtDate(created) === IW.fmtDate(updated || created);
+    return '<div class="dates-line ' + (cls || '') + '">' +
+      '<span class="dl-date">Created: ' + IW.fmtDate(created) + '</span>' +
+      (same ? '' : '<span class="dl-date"><span class="dl-dot">&middot;</span>Updated: ' + IW.fmtDate(updated) + '</span>') +
+      '<button class="report-btn" data-report="' + IW.esc(what || 'item') + '" title="Report"><i class="fa-regular fa-flag"></i>Report</button></div>';
+  };
+  // #help The report form is a guess at sensible reasons; the site's world
+  //       report dialog should be reused as-is if it exists.
+  IW.openReport = function (what) {
+    var reasons = ['Sexual content involving minors', 'Copies another player’s work without credit', 'Hateful or harassing content',
+      'Misleading name, tags or pictures', 'Spam', 'Something else'];
+    var layer = IW.openModal({ cls: 'narrow', html:
+      '<div class="modal-title" style="font-size:24px">Report</div>' +
+      '<div class="dialog-body"><div class="sub" style="margin-bottom:10px">Reporting <b>' + IW.esc(what) + '</b>. Reports go to the moderators; the author isn’t told who sent them.</div>' +
+      reasons.map(function (r, i) { return '<label class="checkline report-reason"><input type="radio" name="rr" value="' + i + '"> ' + r + '</label>'; }).join('') +
+      '<textarea class="field report-details" rows="3" placeholder="Anything the moderators should know (optional)"></textarea></div>' +
+      '<div class="modal-actions"><button class="btn plain cancel">Cancel</button><button class="btn solid send" disabled>Send report</button></div>' });
+    $$('input[name=rr]', layer.box).forEach(function (r) { r.onchange = function () { $('.send', layer.box).disabled = false; }; });
+    $('.cancel', layer.box).onclick = function () { layer.close(); };
+    $('.send', layer.box).onclick = function () { layer.close(); IW.toast('Report sent (demo only: nothing was sent)', 'fa-flag'); };
+  };
+  document.addEventListener('click', function (e) {
+    var r = e.target.closest && e.target.closest('[data-report]');
+    if (!r) return;
+    e.preventDefault(); e.stopPropagation();
+    IW.openReport(r.getAttribute('data-report'));
+  }, true);
 
   // ---------------------------------------------------------------------------
   // Credits (top bar). The Bulk Tester spends them.
@@ -201,7 +277,8 @@ window.IW = window.IW || {};
         else IW.demoOnly(mi.getAttribute('data-name'));
       });
     });
-    $('.account').addEventListener('click', function () { IW.demoOnly('Account'); });
+    // NEW: the account icon opens your own public profile.
+    $('.account').addEventListener('click', function () { location.hash = IW.profileHash(IW.ME.name); });
     $('.credits').addEventListener('click', function () { IW.demoOnly('Buying credits'); });
 
     // #help DEMO ONLY. All demo state lives in memory (js/data.js), so a
@@ -226,7 +303,15 @@ window.IW = window.IW || {};
   var routing = false;
   function route() {
     var h = location.hash.replace(/^#/, '') || '/';
-    var page = IW.pages[h] || IW.pages['/'];
+    // "/user/Vesper" -> page "/user", argument "Vesper".
+    var parts = h.split('/');
+    IW.routeArg = null;
+    var page = IW.pages[h];
+    if (!page && parts.length > 2 && IW.pages['/' + parts[1]]) {
+      page = IW.pages['/' + parts[1]];
+      IW.routeArg = decodeURIComponent(parts.slice(2).join('/'));
+    }
+    page = page || IW.pages['/'];
     routing = true;
     IW.closeAllModals();
     routing = false;

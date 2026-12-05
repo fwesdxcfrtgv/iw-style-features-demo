@@ -17,9 +17,11 @@ This is **not** the real feature. It runs entirely in the browser using invented
 | Where | What's new |
 |---|---|
 | **Menu** → *Community styles* | New menu item |
-| `#/styles`: **Community Styles** | Browse, search, sort, filter by model or tags, switch the sample scene, like, add to library, open read-only details. Page navigation at the top and bottom (copied from the world browser) with 20 / 40 / 60 / 80 / 100 per page |
+| `#/styles`: **Community Styles** | Browse, search, sort, filter by model or tags, switch the sample scene, like, add to library, open read-only details. Page navigation at the top and bottom (copied from the world browser) with 20 / 40 / 60 / 80 / 100 per page. Each style shows *Created / Updated / Report*, as worlds do |
+| `#/user/<name>`: **Player profile** | Opened by clicking any username anywhere (replaces the live site's "filter the world list by this author"). Public stats (worlds, styles, total turns played, images generated with their styles), a Worlds / Styles switch, a World or Style Showcase of up to 4 pinned items (editable and drag-to-reorder on your own profile, which the account icon opens), and everything they've published |
+| Any **username** or **"based on" style name** | A link: names open the profile, style names open that style |
 | `#/my-styles`: **Your Community Styles** | Your published styles: Update, Edit Tags, Share, Delete, Stats |
-| **Image Style** dialog (*View or edit your styles*) | New *Community styles* and *Style Bulk Tester* buttons, a new **Imported styles** group, version numbers, a ↑ arrow when an author has updated a style, and a **Top community styles** group (the top 10, for all models or the selected one) |
+| **Image Style** dialog (*View or edit your styles*) | New *Community styles* and *Style Bulk Tester* buttons, a new **Imported styles** group, version numbers, a ↑ arrow when an author has updated a style, a **Top community styles** group (the top 10), and one image-model filter at the top (with *All models*) that applies to every group |
 | **Edit style** dialog | Version field, Tags, "Edited style based on…" attribution under the author, a Publishing section, the update-or-copy question when you save a published style. The site's five existing filters are reproduced, with drag-to-reorder |
 | `#/tester`: **Style Bulk Tester** | The whole page is new, including 1–5 images per style with ‹ › arrows on each tile and Previous / Next image in the enlarged view |
 
@@ -29,7 +31,7 @@ New UI carries a gold **NEW** badge so reviewers can spot it. The badge is for t
 
 | Real (taken from the site) | Faked for the demo |
 |---|---|
-| The five post-generation filters and their wording | About 1,240 generated "filler" styles, so the page navigation has something to page through (`FILLER_COUNT` in `js/data.js`) |
+| The five post-generation filters and their wording | About 1,240 generated "filler" styles, so the page navigation has something to page through (`FILLER_COUNT` in `js/data.js`), and generated worlds for every author so profiles have worlds to list |
 | Layout and behaviour of the Image Style picker, preview and editor | All styles, authors, likes, adds, world counts and stats (`js/data.js`) |
 | Colours, fonts and card styling (from the site's theme CSS) | Generating pictures. Previews and Tester results reuse existing images or show a placeholder card |
 | 23 official style thumbnails, the logo and example-world pictures | Credits. The counter goes down, but nothing is charged |
@@ -58,5 +60,6 @@ grep -rn "#help" js css
 | `js/style-picker.js` | The Image Style dialog with the additions | The additions slot into the existing picker |
 | `js/community.js` | Community Styles, Manage, Edit Tags, Stats | New pages |
 | `js/tester.js` | Style Bulk Tester | New page |
+| `js/profile.js` | Player profile page, world rows, showcases | New page |
 | `js/app.js`, `js/home.js`, `js/images.js`, `css/site.css` | Demo plumbing and a copy of the site's look | No: the site already has these |
 | `css/features.css` | Styling for the new UI only | Yes, as theme roles |

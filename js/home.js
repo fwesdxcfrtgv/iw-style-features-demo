@@ -6,6 +6,11 @@
    menu is inert and shows a "not part of this demo" note when clicked. World
    pictures and titles are the site's own example worlds (from the saved
    home page).
+
+   #help NEW: a short "Community Worlds" list (top 5 by turns played) under
+   the example worlds, so author names can be clicked from the home page
+   too. Clicking a name opens that player's profile (js/profile.js) instead
+   of filtering the list, which is what the live site does today.
 ============================================================================= */
 
 (function (IW) {
@@ -45,7 +50,17 @@
         'or jump straight to <a href="#/styles">Community styles</a> · <a href="#/tester">Style Bulk Tester</a>.</div></div>' +
         '<div class="section-h"><i class="fa-solid fa-chevron-down"></i>Example Worlds</div>' +
         worlds.map(worldRow).join('') +
+        '<div class="section-h"><i class="fa-solid fa-chevron-down"></i>Community Worlds</div>' +
+        '<p>These are worlds built and shared by other players. <span class="new-badge">New</span> Click an author’s name to see their profile.</p>' +
+        '<div class="home-cw"></div>' +
         '</div>';
+      function drawCw() {
+        var top = IW.worlds.slice().sort(function (a, b) { return b.turns - a.turns; }).slice(0, 5);
+        var host = IW.$('.home-cw', root);
+        host.innerHTML = top.map(function (w) { return IW.worldRow(w); }).join('');
+        IW.$$('.pw-row', host).forEach(function (el) { IW.wireWorldRow(el, drawCw); });
+      }
+      drawCw();
       IW.$$('.inert', root).forEach(function (el) {
         el.addEventListener('click', function () { IW.demoOnly(); });
       });
