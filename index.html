@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<!--
+  Infinite Worlds — Community Styles & Style Bulk Tester (DEMO)
+
+  #help This is a clickable mock-up, not a working feature. It runs entirely in
+  the browser with invented data (js/data.js) and resets on every reload.
+  Open this file directly, or host the folder on any static host.
+  See README.md for what is real, what is faked, and why.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Unofficial proposal demo: keep it out of search results. -->
+  <meta name="robots" content="noindex, nofollow">
+  <title>Infinite Worlds — Style Features Demo</title>
+  <link rel="icon" href="assets/official/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- The site's own fonts: Special Elite (headings), DM Sans (UI), Open Sans (body). -->
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Open+Sans:ital,wght@0,400;0,600;1,400&family=Special+Elite&display=swap" rel="stylesheet">
+  <!-- The site uses Font Awesome 6 Pro; the free set covers every icon used here. -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="css/site.css">
+  <link rel="stylesheet" href="css/features.css">
+</head>
+<body>
+
+  <!-- Top bar: a static copy of the site's TopBar. -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button class="menu-btn"><i class="fa-solid fa-bars"></i> Menu</button>
+      <!-- DEMO ONLY: puts every style, count and setting back to the start. -->
+      <button class="demo-reset" title="Demo only: undo everything you've changed and go back to the home page"><i class="fa-solid fa-rotate-left"></i><span>Reset demo</span></button>
+      <img class="logo" src="assets/official/logo.png" alt="Infinite Worlds">
+      <div class="topbar-right">
+        <div class="credits" title="Credits"><i class="fa-solid fa-coins coin"></i><span id="credit-count">3,077</span><span class="bars">|||</span></div>
+        <i class="fa-solid fa-circle-user account" title="Account"></i>
+      </div>
+
+      <nav class="main-menu" hidden>
+        <div class="mi" data-name="Ongoing games"><i class="fa-regular fa-compass lead"></i>Ongoing games (9)<i class="fa-solid fa-chevron-right chev"></i></div>
+        <div class="mi" data-name="Load game"><i class="fa-regular fa-folder-open lead"></i>Load game</div>
+        <div class="mi" data-name="AI model"><i class="fa-solid fa-robot lead"></i><span>AI model<small>Puma</small></span></div>
+        <div class="mi" data-name="Comic Maker"><i class="fa-solid fa-table-cells-large lead"></i>Comic Maker</div>
+        <!-- NEW -->
+        <div class="mi new-item" data-go="#/styles"><i class="fa-solid fa-palette lead"></i>Community styles<span class="new-badge">New</span></div>
+        <div class="mi" data-name="Settings"><i class="fa-solid fa-sliders lead"></i>Settings<i class="fa-solid fa-chevron-right chev"></i></div>
+      </nav>
+    </div>
+  </header>
+
+  <main id="page"></main>
+
+  <div class="toast-wrap"></div>
+
+  <!-- Plain scripts (not ES modules) so the page works from file:// too. -->
+  <script src="js/data.js"></script>
+  <script src="js/images.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/home.js"></script>
+  <script src="js/style-editor.js"></script>
+  <script src="js/style-picker.js"></script>
+  <script src="js/community.js"></script>
+  <script src="js/tester.js"></script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+# Infinite Worlds: Community Styles & Style Bulk Tester (demo)
+
+A clickable mock-up of two proposed features for infiniteworlds.app:
+
+1. **Community Styles**: publish your image styles, browse everyone's, and like them or add them to your library, with versioning and update notices.
+2. **Style Bulk Tester**: draw one prompt with up to 20 styles at once, to compare them.
+
+This is **not** the real feature. It runs entirely in the browser using invented data, and nothing is saved. Reloading the page resets everything.
+
+## Opening it
+
+- **Locally:** double-click `index.html`. You need an internet connection for the fonts, the icons and the site's background texture.
+- **Hosted:** upload the whole folder to any static host, such as GitHub Pages or Netlify. It needs no build step and no server code.
+
+## Where everything is
+
+| Where | What's new |
+|---|---|
+| **Menu** → *Community styles* | New menu item |
+| `#/styles`: **Community Styles** | Browse, search, sort, filter by model or tags, switch the sample scene, like, add to library, open read-only details |
+| `#/my-styles`: **Your Community Styles** | Your published styles: Update, Edit Tags, Share, Delete, Stats |
+| **Image Style** dialog (*View or edit your styles*) | New *Community styles* and *Style Bulk Tester* buttons, a new **Imported styles** group, version numbers, a ↑ arrow when an author has updated a style |
+| **Edit style** dialog | Version field, Tags, "Based on…" attribution, a Publishing section, the update-or-copy question when you save a published style |
+| `#/tester`: **Style Bulk Tester** | The whole page is new |
+
+New UI carries a gold **NEW** badge so reviewers can spot it. The badge is for the demo only.
+
+## What's real and what's faked
+
+| Real (taken from the site) | Faked for the demo |
+|---|---|
+| Layout and behaviour of the Image Style picker, preview and editor | All styles, authors, likes, adds, world counts and stats (`js/data.js`) |
+| Colours, fonts and card styling (from the site's theme CSS) | Generating pictures. Previews and Tester results reuse existing images or show a placeholder card |
+| 23 official style thumbnails, the logo and example-world pictures | Credits. The counter goes down, but nothing is charged |
+| Model names, prompt field names, per-model credit costs | Share links (shows a "copied" toast only) |
+
+Anything on the site that isn't part of this feature (Play, Load game, Settings…) shows a *"not part of this demo"* note when clicked.
+
+## Adding real images
+
+- Style sample pictures go in `assets/style-images/`. See the README there for the naming format.
+- Style details go in `data-template/styles_template.csv`, one row per style. The row number matches the image file's number.
+- The 5 Bulk Tester pictures go in `assets/tester-images/` as `01.png`–`05.png`.
+
+## For the site's developers
+
+Every file starts with a header explaining what it is. Comments tagged `#help` explain the design decisions, what is faked, and what the real version would need. To list them all:
+
+```
+grep -rn "#help" js css
+```
+
+| File | Purpose | Needed on the real site? |
+|---|---|---|
+| `js/data.js` | Fake data, and the record fields the feature adds (marked **NEW**) | The **NEW** fields describe the data-model change |
+| `js/style-editor.js` | Library actions (add, customize, publish, update), the Edit and View dialogs, the update flow | Logic to re-implement |
+| `js/style-picker.js` | The Image Style dialog with the additions | The additions slot into the existing picker |
+| `js/community.js` | Community Styles, Manage, Edit Tags, Stats | New pages |
+| `js/tester.js` | Style Bulk Tester | New page |
+| `js/app.js`, `js/home.js`, `js/images.js`, `css/site.css` | Demo plumbing and a copy of the site's look | No: the site already has these |
+| `css/features.css` | Styling for the new UI only | Yes, as theme roles |
