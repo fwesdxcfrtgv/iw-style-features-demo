@@ -327,6 +327,23 @@ window.IW = window.IW || {};
   }
   window.addEventListener('hashchange', route);
 
+  // #help DEMO ONLY. Every visit starts as a fresh demo on the home page (the
+  //       quick links and instructions), at the top. Browsers otherwise bring
+  //       back the last page (#/styles …) and scroll position on reload or
+  //       when a tab is restored. Not part of the feature.
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  if (location.hash && location.hash !== '#/') {
+    history.replaceState(null, '', location.pathname + location.search + '#/');
+  }
+  // Coming back with the Back button can revive the old page from the
+  // browser's cache with its old state; reload it so it starts fresh too.
+  window.addEventListener('pageshow', function (e) {
+    if (e.persisted) {
+      history.replaceState(null, '', location.pathname + location.search + '#/');
+      location.reload();
+    }
+  });
+
   document.addEventListener('DOMContentLoaded', function () {
     wireTopbar();
     IW.renderCredits();
