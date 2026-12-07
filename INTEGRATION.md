@@ -19,7 +19,7 @@ The site's browser code is public: the Anvil client Python is delivered to every
 - anything about server internals or column names not seen in client code is marked **ASSUMPTION**;
 - the Python server module is a precise specification in code, not tested code.
 
-The guide was then checked against the live site (version 1.2220, December 2026) by using it normally on a test account: customising a standard style, drawing a test image, regenerating previews, sharing, and browsing and searching worlds. The calls and data shapes it describes are the ones the site actually sends. Nothing was published, rated or reported, and no server function was called directly.
+The guide was then checked against the live site (version 1.2220, December 2026) by using it normally on a test account: customising a standard style, drawing a test image, regenerating previews, sharing, and browsing and searching worlds. The calls and data shapes it describes are the ones the site actually sends. Nothing was published, rated or reported, and no server function was called directly. One test world was offered for publishing; the site refused it under its 30-turn rule (see [4.4](#44-how-world-publishing-works-today)), so the publishing steps come from that refusal plus the site's own client code.
 
 ### Sizes, roughly
 
@@ -87,6 +87,8 @@ Types are Anvil Data Tables column types. "Link" = link to a row.
 ### 2.1 New table `community_styles`
 
 One row per published style. The author keeps editing their own `image_style` row. Publishing copies it here, and "Update published style" copies it again.
+
+Worlds do this with a catalogue row (`community_worlds`) that links to an immutable `shared_world_snapshots` row; every update adds a new snapshot and keeps the old ones, and stats add up across them by `creator_title_sig`. Doing the same for styles (a `community_style_snapshots` table, with `community_styles.snapshot` pointing at the current one) costs one more table and gives version history and per-version stats for free. The columns below work either way.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -209,8 +211,8 @@ The demo function in [js/server.js](js/server.js) with the same name shows exact
 | `remove_style_from_library(entry)` | owner of the entry | `add_count -= 1` when no copies remain |
 | `update_library_entry(entry, 'replace' or 'separate')` | owner of the entry | Take the author's newer version, replacing this copy or adding it alongside |
 | `rate_style(listing, criterion, stars)` | in library, not the author | Upsert or clear a vote; update the cached sum, count and score |
-| `publish_style(style)` | owner | Checklist (`can_publish`), the account and moderation gates worlds use (`CommunityWorld.validate_for_publishing`, `_ensure_author_name`), then a new listing |
-| `update_published_style(style)` | owner | Copy the style to the listing; notify holders ([7](#7-notifications)) |
+| `publish_style(style, declaration_version)` | owner | Checklist (`can_publish`), then the same gates and steps as worlds ([4.4](#44-how-world-publishing-works-today)), then a new listing. Run as a background task |
+| `update_published_style(style, declaration_version)` | owner | Declaration again, moderation, re-classify; copy the style to the listing; notify holders ([7](#7-notifications)). No usage bar or cooldown, as for worlds |
 | `unpublish_style(listing)` | owner | Remove the listing. Holders keep their copies, now unlinked |
 | `set_style_tags(listing, tags)` | owner | At least one tag; the version doesn't change |
 | `my_published_styles()` | signed in | For Manage Community Styles |
@@ -223,6 +225,30 @@ The demo function in [js/server.js](js/server.js) with the same name shows exact
 ### 4.3 Scheduled task
 
 `refresh_style_trending_scores` (in the Python module) runs hourly. It recomputes `trending_score` from likes and adds in the last 7 days, decayed by age. It's also a good moment to refresh the picker's cached top-10 per model and each listing's `image_count`. The demo's formula is a placeholder: match whatever worlds' `trending_score` uses.
+
+### 4.4 How world publishing works today
+
+Seen on the live site: "Add community world" calls `startPublishToCommunityTask(user_world_uuid, declaration_version="v2")`, which returned `{status:"error", reason:"insufficientTurns", detail:{turns_taken, turns_required, worlds_added}}` for a new account. The rest is from the site's client code (`CommunityWorld.validate_for_publishing`, `create_from_snapshot`, `update_from_user_world`). Publishing a style should follow the same steps.
+
+**Checks, in order:** a moderator's sharing block → `sharingBlocked`; a verified email → `emailRequired`; the current declaration version (`services.sharing_declaration`) → `declarationRequired`; enough turns played, max(30, 20 × N) for the Nth world, counted by a `community_worlds_added` counter that deleting never lowers → `insufficientTurns`; a 24-hour cooldown → `sharingTooQuickly`; the caller is the creator or sharer → `notCreator`; no duplicate snapshot, signature or (normalised) title → `alreadyPresent` / `nameAlreadyPresent`.
+
+**Then:** an author name (generated if missing); AI moderation of the whole document (`moderateWorldForSharing`; blocked → a row in `rejected_shared_worlds`); a unique 6-character share code; Permissions copied from the source; AI mature / NSFW / tag classification; `CommunityWorldDeclaration.record(…, PUBLISH, version)`; a similarity index for moderators; the cooldown stamp and counter bump.
+
+**Updates** (`startUpdateCommunityWorldTask(community_uuid, user_world_uuid, declaration_version)`): the declaration is ticked again, moderation and classification run again (a moderator's mature/NSFW flag can't be lowered; hand-edited tags survive), a new snapshot keeps the original creator, and an UPDATE declaration is recorded. No turns bar and no cooldown.
+
+**For styles:**
+
+| World step | Style equivalent |
+|---|---|
+| Declaration text and version | Its own text (own work or credited, not spam, previews in good taste, Terms), its own version, re-ticked on every update |
+| 30 turns, +20 per world | A bar suited to styles, e.g. a number of turns or test pictures drawn with the style; same never-decreasing counter |
+| 24-hour cooldown | Reuse as is |
+| Duplicate title / signature | Same, per model |
+| `moderateWorldForSharing` on the JSON | Moderate the four prompts and the name; the preview pictures are already moderated when drawn |
+| Mature / NSFW classification, tags | Style tags are chosen by the author ([2.5](#25-style-tags)); classification only sets mature / NSFW |
+| Similarity index | Very useful for styles: near-identical prompt pairs are the main spam risk |
+| Background task + progress dialog | Same |
+| Server-only writes on the catalogue; owner deletes through a server function | Same (`unpublish_style`) |
 
 ---
 
@@ -268,7 +294,7 @@ Each is a full-page form with the top bar.
 | Page | Build it from | Contents |
 |---|---|---|
 | `CommunityStylesPage` | `WorldBrowser.Worlds` (search box, sort dropdown with its help line, `TagFilterPanel`, pager with 20/40/60/80/100 per page) | Style cards: picture of the chosen sample scene with the version, name (model), author link, ♥ likes, + adds, 🌍 worlds, and the Created / Updated / Report line. The 9 sorts. Model chips, "Hide edited styles", sample-scene menu |
-| `ManageCommunityStyles` | `WorldBrowser.ManageCommunityWorlds` | Each published style: Update (opens the editor), Edit Tags, Share, Delete, Stats. The Stats popup is built like `WorldStats` / `BasicPlot` |
+| `ManageCommunityStyles` | `WorldBrowser.ManageCommunityWorlds` | Each published style: Update (opens the editor), Edit Tags, Share, Delete, Stats. The Stats popup is built like `WorldStats` / `BasicPlot`; world stats stay locked until 5 unique players (`world_stats_privacy.PRIVACY_THRESHOLD`) and let the owner leave out their own plays — do the same |
 | `ProfilePage` | `WorldTemplate` rows and the community style cards | Name, join month, 4 public stats, a Worlds / Styles switch, a showcase of up to 4 (on your own profile: pin, unpin, drag to reorder), all published items with sort and pager |
 | `StyleBulkTesterPage` | New | 1–20 slots (choose a style with the picker in select mode; edit, clear or remove a slot; "+" inserts a slot), 1–5 images per style, the Character? Yes/No prompt fields, total cost, Generate. Results have ‹ › per tile and an enlarged view with Previous / Next image |
 
@@ -317,7 +343,7 @@ When an author runs **Update published style**, tell every player whose `style_l
 
 - The Report button on styles should reuse `report_world_dialog.py` and `services.report_flows`, through a new `submit_style_report`. The reasons may need adjusting for styles: plagiarism of another style, inappropriate preview pictures, content.
 - Moderators need to hide a listing (`community_styles.is_hidden`). `WithModeration` and `ModerationToolsPanel` are the models to follow.
-- Publishing should pass the same account and moderation gates as worlds (`CommunityWorld.validate_for_publishing`).
+- Publishing should pass the same account and moderation gates as worlds (`CommunityWorld.validate_for_publishing`; see [4.4](#44-how-world-publishing-works-today)). Moderator flags set on a listing must survive the author's updates, as `apply_pins` does for worlds.
 - Style names, tags and prompts are player text. Show them only through components that escape HTML, as `report_world_dialog.py` does.
 
 ---
