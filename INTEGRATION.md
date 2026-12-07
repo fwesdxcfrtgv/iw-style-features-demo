@@ -19,6 +19,8 @@ The site's browser code is public: the Anvil client Python is delivered to every
 - anything about server internals or column names not seen in client code is marked **ASSUMPTION**;
 - the Python server module is a precise specification in code, not tested code.
 
+The guide was then checked against the live site (version 1.2220, December 2026) by using it normally on a test account: customising a standard style, drawing a test image, regenerating previews, sharing, and browsing and searching worlds. The calls and data shapes it describes are the ones the site actually sends. Nothing was published, rated or reported, and no server function was called directly.
+
 ### Sizes, roughly
 
 | Part | Size | Why |
@@ -41,7 +43,7 @@ Each item links to its detail below.
 - [ ] New table `community_styles` ([2.1](#21-new-table-community_styles))
 - [ ] New table `style_library` ([2.2](#22-new-table-style_library))
 - [ ] New table `style_likes` ([2.3](#23-new-tables-style_likes-and-style_ratings))
-- [ ] New table `style_ratings` ([2.3](#23-new-tables-style_likes-and-style_ratings))
+- [ ] New table `style_ratings`, or reuse the style-judging votes ([2.3](#23-new-tables-style_likes-and-style_ratings))
 - [ ] New columns on `image_style`: `version`, `tags`, `based_on`, `published_listing` ([2.4](#24-new-columns-on-existing-tables))
 - [ ] New columns on `user_data`: `world_showcase`, `style_showcase` ([2.4](#24-new-columns-on-existing-tables))
 - [ ] Style tags: a `kind` on the `tags` table, or a fixed list ([2.5](#25-style-tags))
@@ -152,7 +154,7 @@ There are 26 tags; the list is in `style_rules.STYLE_TAGS`, with icons. You can 
 
 ### 2.6 Backfill
 
-Existing user styles: `version = 1.00`, `tags = []`, `based_on = None`, `published_listing = None`. Run it from the same path as the image-style seed and backfill (`image_style_service`).
+Existing user styles: `version = 1.00`, `tags = []`, `based_on = None`, `published_listing = None`. Run it from the same path as the image-style seed and backfill (`images.image_style_service`).
 
 ---
 
@@ -181,18 +183,19 @@ The demo function in [js/server.js](js/server.js) with the same name shows exact
 | Site method | Change | Demo function |
 |---|---|---|
 | `ImageStyle.picker_payload` | Also return `library` (the caller's `style_library` rows, each with an `update_available` flag) and `top` (the top 10 community styles for each offered model, from a cache). It is still one round trip | `picker_payload` |
-| `ImageStyle.save_style` | Store `version` and `tags`. "Save as unpublished copy" is a save to a new row at v1.00 | `save_style`, `save_style_copy` |
+| `ImageStyle.save_style` | Store `version` and `tags`. It already receives `source_uuid` (the style a customised one came from) — **store it**: that is the `based_on` link, nearly free. "Save as unpublished copy" is a save to a new row at v1.00 | `save_style`, `save_style_copy` |
 | `ImageStyle.duplicate_style` | Accept a community listing, a library entry or a standard style as the source. Write `based_on` by `style_rules.based_on_for_copy` | `duplicate_style` |
 | `ImageStyle.delete_style` | If the style is published, also unpublish it | `delete_style` |
 | `ImageStyle._get_visible` / `editor_detail` | Also return community listings and the caller's library entries (read-only) | `get_style` |
-| `ImageStyle.start_test_image` / `test_image_progress` | The Bulk Tester starts many at once (see `start_test_images`) | `start_test_images` |
+| `ImageStyle.start_test_image` / `test_image_progress` | The Bulk Tester starts many at once (see `start_test_images`). Today it takes `(model_name, definition, subject_name, illustration, session_id)`, where `illustration` holds exactly the tester's fields: `illustrationSubject`, `illustrationSubjectIsACharacter`, `illustrationAppearance`, `illustrationClothing`, `illustrationExpression`, `illustrationSetting`. The tester sends its own values instead of the game picture's | `start_test_images` |
 | Apply path (`make_snapshot` / `write_into_adventure`) | Applying a library entry uses its snapshot | `apply_style` |
 | `CommunityWorld` list for an author | Used by the profile page; no change if `author_name` is indexed | `get_author_profile` |
 
 **Reuse unchanged:**
 - `ImageStyle.start_draft_preview`, which draws and charges for editor previews.
-- `ImageStyle.start_share` / `style_share_dialogs.share_style`. Style share links already exist.
+- `ImageStyle.start_share` / `style_share_dialogs.share_style`. Style share links already exist, and they already give the receiver "an independent copy" that later changes don't touch: the same model as Imported styles. **Publishing is a public version of a share link**, so the `images.style_sharing` pipeline (`start_style_share`, `shared_style_detail`, `add_shared_style`) is the natural base for `publish_style` and `add_style_to_library`.
 - `ImageStyle.add_shared_style`, whose copying code `add_style_to_library` can share.
+- **The style-judging system** (`/judge-styles`, `judge_styles_start` / `judge_styles_answer`, server `style_judging` and `style_competition`). It already asks players for 1–5 stars, **consistency** judgements and pairwise preferences, and allows one vote per account. Build the Ratings feature on it (its vote storage and one-vote rules) rather than as a separate system.
 - `CommunityWorld` favourites, for the heart on world rows.
 - `submit_world_report` and `services.report_flows`, as the pattern for style reports.
 
@@ -297,7 +300,7 @@ Use the line the world browser shows under a world's description: "Created: 7 Ja
 | Card picture by sample scene | EXISTING `card_pictures(style_uuids, subject_key)` |
 | Editor "Generate previews" | EXISTING `start_draft_preview`, which already charges |
 | Bulk Tester pictures | EXTEND `start_test_image`. One per slot × picture, in parallel, with each style's wrapper applied exactly as in a story: Character or Scenery start/end, by the Character? switch |
-| Cost | EXISTING `credits_per_image(model)` (4, Gryphon 8). The tester charges the total on the server before drawing |
+| Cost | EXISTING `credits_per_image(model)` (4, Gryphon 8). Pictures are already charged one by one (each preview and test image is its own credit entry, purpose "image style preview"). The tester should keep that, adding a purpose such as "style bulk test" |
 | Top-bar balance | EXISTING `TopBar.status_sync` |
 
 The demo draws nothing. Previews reuse the site's 23 official thumbnails or a placeholder, and the tester shows the requester's sample pictures for its 5 starting slots.
@@ -334,7 +337,7 @@ The Stats popup shows:
 
 The profile shows "images generated with their styles".
 
-All of these need the **image-generation log to record which style drew each picture**: the listing or library entry, or a definition hash, plus the user, the credits and the game turn. If it doesn't record the style today, that's the first thing to add. A nightly task can then cache totals on `community_styles` (`image_count` and so on).
+All of these need the **image-generation log to record which style drew each picture**: the listing or library entry, or a definition hash, plus the user, the credits and the game turn. The credit history the browser receives (`getRecentCreditTransactions`) has `type`, `purpose`, `num_images` and `total_cost` but no style. If the server-side log doesn't record the style either, that's the first thing to add. A nightly task can then cache totals on `community_styles` (`image_count` and so on).
 
 `world_use_count` needs a way to see which worlds use a listing as their default style (**ASSUMPTION**: the world's style is stored as a definition snapshot, so match by `preview_hash`, or record the listing when a world author applies one).
 
@@ -390,6 +393,11 @@ The demo had to pick something for each of these:
 | Trending formula | Placeholder; use the worlds' formula |
 | Report reasons for styles | Placeholder list |
 | Is the Bulk Tester page GUARDED? | Not decided |
+| Should the picker's model chips filter **Your styles** and **Imported styles** too? | Yes, one row filters every group. The live picker deliberately doesn't filter your own styles (IS-18: a library that empties itself reads as data loss), so this needs deciding |
+| Model chips | Every model is a chip. The live picker shows Manticore and Wyvern as chips, with the rest under "Niche models ▾"; follow the live picker |
+| Community Styles page sizes | 20 / 40 / 60 / 80 / 100. The world browser offers 10 / 20 / 50 |
+| Should style authors earn bonus credits when players use their published style, as world creators do? | Not in the demo; suggested |
+| Default Bulk Tester prompts | A placeholder. The official wiki's four standard style-test prompts (man in a coffee shop, woman in armour, living room, landscape) would be a natural default |
 
 ---
 
@@ -409,7 +417,7 @@ The demo had to pick something for each of these:
 |---|---|
 | `id` | `uuid` |
 | `name` | `display_name` |
-| `model` | `image_model` (link; the demo uses the model's `name`) |
+| `model` | `image_model` (link; the demo uses the model's `name`). Real names: `manticore`, `wyvern`, `gryphon`, `flux.1` (demo: `flux1`), and four SD1.5 models `anime`, `default`, `extrarealistic`, `dreamshaper` (demo: one `sd15`) |
 | `charStart` / `charEnd` | `definition.imageStyleCharacterPre` / `imageStyleCharacterPost` |
 | `sceneStart` / `sceneEnd` | `definition.imageStyleNonCharacterPre` / `imageStyleNonCharacterPost` |
 | `separate` | No column: off means the scenery prompts equal the character ones |
