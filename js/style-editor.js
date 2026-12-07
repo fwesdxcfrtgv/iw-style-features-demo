@@ -685,6 +685,64 @@
   };
 
   // ===========================================================================
+  // NEW: STAR RATINGS — Consistency, Quality, Aesthetic (1–5 each).
+  // #help Who can rate: players who have the style in their library and
+  //       didn't make it (so they've actually used it). Everyone sees the
+  //       averages. Clicking the star you already gave clears your rating.
+  //       Sorting uses a weighted average (see IW.ratingScore) so a style
+  //       with one 5-star vote doesn't outrank one with 300 votes at 4.8.
+  // ===========================================================================
+  IW.ratingAvg = function (c, k) {
+    var r = c.ratings && c.ratings[k];
+    return r && r.count ? r.sum / r.count : 0;
+  };
+  var PRIOR_VOTES = 10, PRIOR_MEAN = 3.5;
+  IW.ratingScore = function (c, k) {
+    var r = c.ratings && c.ratings[k];
+    if (!r) return 0;
+    return (r.sum + PRIOR_VOTES * PRIOR_MEAN) / (r.count + PRIOR_VOTES);
+  };
+  lib.canRate = function (c) { return !!c && lib.inLibrary(c.id) && !lib.isMine(c); };
+  lib.rate = function (c, k, stars) {
+    var r = c.ratings[k], old = c.myRating[k] || 0;
+    if (old) { r.sum -= old; r.count -= 1; }
+    if (stars === old) stars = 0;            // click the same star again to clear
+    if (stars) { r.sum += stars; r.count += 1; }
+    c.myRating[k] = stars;
+  };
+  function starsHtml(value, cls) {
+    var h = '<span class="stars ' + (cls || '') + '">';
+    for (var i = 1; i <= 5; i++) {
+      var full = value >= i - 0.25, half = !full && value >= i - 0.75;
+      h += '<i class="fa-' + (full || half ? 'solid' : 'regular') + ' fa-star' + (half ? '-half-stroke' : '') + '"></i>';
+    }
+    return h + '</span>';
+  }
+  IW.starsHtml = starsHtml;
+
+  function ratingsSection(c) {
+    if (!c) return '';
+    var can = lib.canRate(c);
+    var note = can ? 'Rate this style from your own use. Click a star again to clear it.'
+      : lib.isMine(c) ? 'Other players rate your style once they’ve added it to their library.'
+      : 'Add this style to your styles to rate it.';
+    return '<div class="ed-section">Ratings <span class="new-badge">New</span></div>' +
+      '<div class="rating-box">' +
+      IW.RATING_CRITERIA.map(function (k) {
+        var avg = IW.ratingAvg(c, k.id), mine = c.myRating[k.id] || 0;
+        var row = '<div class="rt-row"><div class="rt-label" title="' + esc(k.help) + '">' + k.label + ' <i class="fa-solid fa-circle-info info"></i></div>' +
+          '<div class="rt-avg">' + starsHtml(avg) + '<b>' + avg.toFixed(1) + '</b><span class="muted">(' + IW.fmtNum(c.ratings[k.id].count) + ')</span></div>';
+        if (can) {
+          row += '<div class="rt-mine"><span class="muted">Your rating</span><span class="rate-input" data-k="' + k.id + '">';
+          for (var i = 1; i <= 5; i++) row += '<button class="rate-star' + (i <= mine ? ' on' : '') + '" data-v="' + i + '" title="' + i + ' star' + (i > 1 ? 's' : '') + '"><i class="fa-' + (i <= mine ? 'solid' : 'regular') + ' fa-star"></i></button>';
+          row += '</span></div>';
+        }
+        return row + '</div>';
+      }).join('') +
+      '<div class="ed-explain rt-note"><i class="fa-solid fa-circle-info"></i> ' + note + '</div></div>';
+  }
+
+  // ===========================================================================
   // VIEW STYLE (read-only) — community, imported and standard styles.
   // opts: { onChange(), applyable }
   // ===========================================================================
@@ -728,6 +786,7 @@
           (kind === 'imported' ? '<div class="ed-explain readonly-note"><i class="fa-solid fa-lock"></i> Imported styles can’t be edited. Use <b>Customize</b> to make an editable copy — the original author stays credited.</div>' : '') +
         '</div>' +
         '<div class="editor-scroll">' +
+        ratingsSection(c) +
         '<div class="ed-section">Prompts</div>' +
         '<label class="checkline"><input type="checkbox" disabled' + (style.separate ? ' checked' : '') + '> Use different prompts for characters and scenes</label>' +
         promptFields(style, true) +
@@ -767,6 +826,22 @@
           changed();
         }
       }
+      IW.$$('.rate-input', box).forEach(function (ri) {
+        IW.$$('.rate-star', ri).forEach(function (b) {
+          b.addEventListener('click', function () {
+            lib.rate(c, ri.getAttribute('data-k'), +b.getAttribute('data-v'));
+            var sc = IW.$('.editor-scroll', box), top = sc.scrollTop;
+            changed();
+            IW.$('.editor-scroll', box).scrollTop = top;
+          });
+          // Hover preview: light up to the hovered star.
+          b.addEventListener('mouseenter', function () {
+            var v = +b.getAttribute('data-v');
+            IW.$$('.rate-star', ri).forEach(function (x) { x.classList.toggle('hover', +x.getAttribute('data-v') <= v); });
+          });
+        });
+        ri.addEventListener('mouseleave', function () { IW.$$('.rate-star', ri).forEach(function (x) { x.classList.remove('hover'); }); });
+      });
       var add = IW.$('.stat.add', box);
       if (add && kind === 'community') add.addEventListener('click', addOrRemove);
       else if (add) add.disabled = true;

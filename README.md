@@ -17,7 +17,8 @@ This is **not** the real feature. It runs entirely in the browser using invented
 | Where | What's new |
 |---|---|
 | **Menu** → *Community styles* | New menu item |
-| `#/styles`: **Community Styles** | Browse, search, sort, filter by model or tags, switch the sample scene, like, add to library, open read-only details. Page navigation at the top and bottom (copied from the world browser) with 20 / 40 / 60 / 80 / 100 per page. Each style shows *Created / Updated / Report*, as worlds do |
+| `#/styles`: **Community Styles** | Browse, search, sort, filter by model or tags, switch the sample scene, like, add to library, open read-only details. Page navigation at the top and bottom (copied from the world browser) with 20 / 40 / 60 / 80 / 100 per page. Each style shows *Created / Updated / Report*, as worlds do. Extra sorts: *Most consistent*, *Highest quality*, *Best aesthetic* |
+| A style's **full view** | NEW **Ratings**: 1-5 stars for Consistency, Quality and Aesthetic. Everyone sees the averages; you can rate only styles in your library that someone else made |
 | `#/user/<name>`: **Player profile** | Opened by clicking any username anywhere (replaces the live site's "filter the world list by this author"). Public stats (worlds, styles, total turns played, images generated with their styles), a Worlds / Styles switch, a World or Style Showcase of up to 4 pinned items (editable and drag-to-reorder on your own profile, which the account icon opens), and everything they've published |
 | Any **username** or **"based on" style name** | A link: names open the profile, style names open that style |
 | `#/my-styles`: **Your Community Styles** | Your published styles: Update, Edit Tags, Share, Delete, Stats |

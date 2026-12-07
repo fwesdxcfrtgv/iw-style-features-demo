@@ -463,3 +463,22 @@ span.stat { cursor: help; }
 .cs-card { display: flex; flex-direction: column; }
 .cs-card .dates-line.card { margin-top: auto; }
 .cs-card .stat-bar { margin-bottom: 6px; }
+
+/* ── Round 4: star ratings ─────────────────────────────────────────────── */
+.stars { color: var(--gold); display: inline-flex; gap: 2px; font-size: 13px; }
+.rating-box { background: var(--well); border: 1px solid var(--well-edge); border-radius: 10px; padding: 10px 14px; }
+.rt-row { display: grid; grid-template-columns: 130px 1fr auto; align-items: center; gap: 10px; padding: 6px 0; }
+.rt-row + .rt-row { border-top: 1px solid rgba(147, 143, 153, 0.15); }
+.rt-label { font-weight: 600; cursor: help; }
+.rt-label .info { font-size: 11px; color: var(--helper); }
+.rt-avg { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.rt-mine { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.rate-input { display: inline-flex; }
+.rate-star { background: none; border: 0; padding: 0 2px; font-size: 19px; color: var(--helper); cursor: pointer; }
+.rate-star.on { color: var(--gold); }
+.rate-star.hover { color: var(--gold-text); }
+.rate-star.hover i { font-weight: 900; }
+.rt-note { margin: 8px 0 0; }
+.cs-rating { display: flex; align-items: center; gap: 6px; font-size: 13px; margin: 2px 0 4px; }
+.cs-rating span { color: var(--helper); }
+@media (max-width: 700px) { .rt-row { grid-template-columns: 1fr; gap: 4px; } }

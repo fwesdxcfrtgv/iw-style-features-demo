@@ -274,6 +274,33 @@ window.IW = window.IW || {};
   }));
 
   // ---------------------------------------------------------------------------
+  // NEW: star ratings (1–5) on three criteria. Only players who have the
+  // style in their library (and didn't make it) can rate it.
+  // #help Stored per style as a running sum + count per criterion, plus the
+  //       demo user's own rating (0 = not rated). On the site this would be a
+  //       ratings table (user, style, criterion, stars) with cached totals.
+  //       Starting numbers are invented, from a fixed seed.
+  // ---------------------------------------------------------------------------
+  IW.RATING_CRITERIA = [
+    { id: 'consistency', label: 'Consistency', help: 'Does it give the same look turn after turn, across characters and scenes?' },
+    { id: 'quality', label: 'Quality', help: 'Clean, detailed pictures without glitches, extra fingers or muddy faces.' },
+    { id: 'aesthetic', label: 'Aesthetic', help: 'How good it looks: would you want your story drawn this way?' },
+  ];
+  var rseed = 4242;
+  function rr() { rseed = (rseed * 1103515245 + 12345) % 2147483648; return rseed / 2147483648; }
+  IW.community.forEach(function (c) {
+    var votes = Math.max(3, Math.round(c.adds * (0.08 + rr() * 0.12)));
+    var base = c.filler ? 2.6 + rr() * 1.9 : 3.6 + rr() * 1.3; // hand-made styles rate higher
+    c.ratings = {};
+    c.myRating = {};
+    IW.RATING_CRITERIA.forEach(function (k) {
+      var avg = Math.min(4.95, Math.max(1.2, base + (rr() - 0.5) * 0.9));
+      c.ratings[k.id] = { sum: Math.round(avg * votes), count: votes };
+      c.myRating[k.id] = 0;
+    });
+  });
+
+  // ---------------------------------------------------------------------------
   // NEW: Imported styles. Each one is a frozen snapshot of a community style
   // at the version the user added. `updateAvailable` drives the green arrow.
   // #help On the site this would be a link row (user, community style id,

@@ -9,7 +9,10 @@
      feels native. The results are a grid of style cards rather than world
      rows, because a style is judged by its picture.
    • Sort options (agreed): Trending (default), Newest, Most liked, Most added,
-     Updated recently, Liked (only styles you've liked).
+     Updated recently, Liked (only styles you've liked), and NEW: Most
+     consistent, Highest quality, Best aesthetic (star ratings; see
+     IW.ratingScore in style-editor.js). With a rating sort on, each card
+     shows that rating.
    • Search looks at names, all four prompts, and author names.
    • "Hide edited styles" hides styles customised from someone else's style.
    • Cards: picture (chosen sample scene) with the version on it; name and
@@ -45,6 +48,11 @@
     { id: 'added-most', label: 'Most added', help: 'How many players have added the style to their library.' },
     { id: 'updated', label: 'Updated recently', help: 'Styles whose authors published a new version most recently.' },
     { id: 'liked-mine', label: 'Liked', help: 'Only the styles you’ve liked.' },
+    // NEW: star-rating sorts. Ranked by a weighted average, so a handful of
+    // votes can't beat a style rated well by hundreds of players.
+    { id: 'r-consistency', label: 'Most consistent', help: 'Highest Consistency rating from players who use the style.', rating: 'consistency' },
+    { id: 'r-quality', label: 'Highest quality', help: 'Highest Quality rating from players who use the style.', rating: 'quality' },
+    { id: 'r-aesthetic', label: 'Best aesthetic', help: 'Highest Aesthetic rating from players who use the style.', rating: 'aesthetic' },
   ];
 
   var view = { search: '', sort: 'trending', model: 'all', tags: [], hideEdited: false, sample: 'Knight', tagsOpen: false, page: 1, perPage: 20 };
@@ -115,12 +123,16 @@
       'added-most': function (s) { return s.adds; },
       'updated': function (s) { return s.updatedAt; },
       'liked-mine': function (s) { return s.likes; },
+      'r-consistency': function (s) { return IW.ratingScore(s, 'consistency'); },
+      'r-quality': function (s) { return IW.ratingScore(s, 'quality'); },
+      'r-aesthetic': function (s) { return IW.ratingScore(s, 'aesthetic'); },
     }[view.sort];
     return list.sort(function (a, b) { return key(b) - key(a); });
   }
 
   // #help Also used by the profile page (IW.styleCard / IW.wireStyleCard).
-  function card(s, sample, extra) {
+  // ratingKey: when set, the card shows that star rating (rating sorts).
+  function card(s, sample, extra, ratingKey) {
     var inLib = lib.inLibrary(s.id);
     var mine = lib.isMine(s);
     return '<div class="cs-card" data-id="' + s.id + '">' +
@@ -135,6 +147,8 @@
         '<button class="stat add' + (inLib ? ' on' : '') + '"' + (mine ? ' disabled' : '') + ' title="' + (mine ? 'Your own style' : inLib ? 'In your styles — click to remove' : 'Add to your styles') + '"><i class="fa-solid ' + (inLib ? 'fa-check' : 'fa-plus') + '"></i><span>' + IW.fmtNum(s.adds) + '</span></button>' +
         '<span class="stat" title="Default style of ' + s.worldUses + ' worlds"><i class="fa-solid fa-earth-americas"></i><span>' + IW.fmtNum(s.worldUses) + '</span></span>' +
       '</div>' +
+      (ratingKey ? '<div class="cs-rating" title="' + IW.RATING_CRITERIA.find(function (k) { return k.id === ratingKey; }).label + ' rating">' +
+        IW.starsHtml(IW.ratingAvg(s, ratingKey)) + '<b>' + IW.ratingAvg(s, ratingKey).toFixed(1) + '</b> <span>(' + IW.fmtNum(s.ratings[ratingKey].count) + ')</span></div>' : '') +
       IW.datesLine(s.publishedAt, s.updatedAt, '“' + s.name + '” by ' + s.author, 'card') +
       '</div>';
   }
@@ -204,7 +218,7 @@
       IW.$('.sv', root).textContent = view.sample;
       IW.$('.tag-count', root).textContent = view.tags.length ? '(' + view.tags.length + ')' : '';
       var shown = IW.pager(root, view, list, draw);
-      IW.$('.cs-grid', root).innerHTML = list.length ? shown.map(function (x) { return card(x); }).join('') :
+      IW.$('.cs-grid', root).innerHTML = list.length ? shown.map(function (x) { return card(x, null, '', s.rating); }).join('') :
         '<div class="cs-empty">' + (view.sort === 'liked-mine' ? 'You haven’t liked any styles that match.' : 'No styles match. Try fewer tags or a different search.') + '</div>';
       IW.$$('.cs-card', root).forEach(function (el) { wireCard(el, draw); });
     }
