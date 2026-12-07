@@ -19,7 +19,7 @@ The site's browser code is public: the Anvil client Python is delivered to every
 - anything about server internals or column names not seen in client code is marked **ASSUMPTION**;
 - the Python server module is a precise specification in code, not tested code.
 
-The guide was then checked against the live site (version 1.2220, December 2026) by using it normally on a test account: customising a standard style, drawing a test image, regenerating previews, sharing, and browsing and searching worlds. The calls and data shapes it describes are the ones the site actually sends. Nothing was published, rated or reported, and no server function was called directly. One test world was offered for publishing; the site refused it under its 30-turn rule (see [4.4](#44-how-world-publishing-works-today)), so the publishing steps come from that refusal plus the site's own client code.
+The guide was then checked against the live site (version 1.2220, December 2026) by using it normally on a test account: customising a standard style, drawing a test image, regenerating previews, sharing, and browsing and searching worlds. The calls and data shapes it describes are the ones the site actually sends. Nothing was published, rated or reported, and no server function was called directly. A clearly labelled test world was then published, updated and managed on the test account (after the account met the 30-turn rule), so the publishing, update, tags, share and stats steps in [4.4](#44-how-world-publishing-works-today) are confirmed on the live site.
 
 ### Sizes, roughly
 
@@ -154,6 +154,8 @@ There are 26 tags; the list is in `style_rules.STYLE_TAGS`, with icons. You can 
 - add a `kind` column to the existing `tags` table and add the tags as `kind='style'` rows, reusing `TagFilterPanel` and `usage_count` as worlds do; or
 - keep them as the constant list in `style_rules.py`.
 
+Either way, copy the world **Edit tags** dialog: up to 8 tags, drag to reorder, the first two marked *Primary* and *Secondary*, tags grouped by category with an emoji and a usage count. Worlds get AI-suggested tags on first publish (`tag_ai.set_world_tags_by_slugs`), and the author's later edits survive updates; on the live test all four suggested tags were right. Suggesting a style's first tags from its prompts would work the same way.
+
 ### 2.6 Backfill
 
 Existing user styles: `version = 1.00`, `tags = []`, `based_on = None`, `published_listing = None`. Run it from the same path as the image-style seed and backfill (`images.image_style_service`).
@@ -228,7 +230,7 @@ The demo function in [js/server.js](js/server.js) with the same name shows exact
 
 ### 4.4 How world publishing works today
 
-Seen on the live site: "Add community world" calls `startPublishToCommunityTask(user_world_uuid, declaration_version="v2")`, which returned `{status:"error", reason:"insufficientTurns", detail:{turns_taken, turns_required, worlds_added}}` for a new account. The rest is from the site's client code (`CommunityWorld.validate_for_publishing`, `create_from_snapshot`, `update_from_user_world`). Publishing a style should follow the same steps.
+Seen on the live site: "Add community world" calls `startPublishToCommunityTask(user_world_uuid, declaration_version="v2")`. For a new account it returned `{status:"error", reason:"insufficientTurns", detail:{turns_taken, turns_required, worlds_added}}`; once the account had 30 turns it returned `{status:"pending", notification_uuid, preview_url}`, and the browser polled an Anvil `BackgroundTask` (`get_state`: `progress`, `status:"Checking your world…"`, `estimated_duration_seconds`) until `{outcome:"approved", finished:true}` (about 40 s, with "Close and notify me when ready"). Updates go through `startUpdateCommunityWorldTask(community_uuid, user_world_uuid, declaration_version)` the same way. The steps below are from the site's client code (`CommunityWorld.validate_for_publishing`, `create_from_snapshot`, `update_from_user_world`) and match what the live run showed. Publishing a style should follow the same steps.
 
 **Checks, in order:** a moderator's sharing block → `sharingBlocked`; a verified email → `emailRequired`; the current declaration version (`services.sharing_declaration`) → `declarationRequired`; enough turns played, max(30, 20 × N) for the Nth world, counted by a `community_worlds_added` counter that deleting never lowers → `insufficientTurns`; a 24-hour cooldown → `sharingTooQuickly`; the caller is the creator or sharer → `notCreator`; no duplicate snapshot, signature or (normalised) title → `alreadyPresent` / `nameAlreadyPresent`.
 
@@ -249,6 +251,10 @@ Seen on the live site: "Add community world" calls `startPublishToCommunityTask(
 | Similarity index | Very useful for styles: near-identical prompt pairs are the main spam risk |
 | Background task + progress dialog | Same |
 | Server-only writes on the catalogue; owner deletes through a server function | Same (`unpublish_style`) |
+| Share link (`getShareLinkForCommunityWorld(reference_code)`) adds **the latest version** to the follower's library | Same for a published style's link (private style share links copy instead) |
+| Anonymous author name on first publish ("Spirited Opal Leopard") | Same; style and world authors share one author name |
+
+The Manage page's **Stats** call is `get_creator_stats_for_uuid(uuid, include_owner_plays)`; with fewer than 5 unique players it shows "This world has 0 of 5 unique players so far. Once a 5th player starts it, you'll see its stats here."
 
 ---
 
@@ -422,7 +428,7 @@ The demo had to pick something for each of these:
 | Should the picker's model chips filter **Your styles** and **Imported styles** too? | Yes, one row filters every group. The live picker deliberately doesn't filter your own styles (IS-18: a library that empties itself reads as data loss), so this needs deciding |
 | Model chips | Every model is a chip. The live picker shows Manticore and Wyvern as chips, with the rest under "Niche models ▾"; follow the live picker |
 | Community Styles page sizes | 20 / 40 / 60 / 80 / 100. The world browser offers 10 / 20 / 50 |
-| Should style authors earn bonus credits when players use their published style, as world creators do? | Not in the demo; suggested |
+| Should style authors earn bonus credits when players use their published style, as world creators do? | Not in the demo; suggested. Worlds pay 3% of everything a referred new player spends (forever), 5% of what's spent on a world reached through its link, and 5% of all credits spent on the creator's own worlds (from the Share dialog). A style equivalent: 5% of picture credits spent with a published style |
 | Default Bulk Tester prompts | A placeholder. The official wiki's four standard style-test prompts (man in a coffee shop, woman in armour, living room, landscape) would be a natural default |
 
 ---
