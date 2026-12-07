@@ -25,15 +25,21 @@
        Community Styles.
 
    #help FAKED HERE
-   Worlds are generated (js/data.js, IW.worlds) because the demo has no
+   Worlds are generated (js/data.js, IW.db.communityWorlds) because the demo has no
    world data. Other players' showcase picks are preset. Showcase changes
    only live in memory. On the site, showcases would be two short ordered
    lists of ids on the user record.
+
+   #integrate NEW full-page form ProfilePage, fed by ONE call: NEW
+   get_author_profile (server.js). EXTEND WorldBrowser.Worlds.WorldTemplate
+   .author_link_click: today it raises x-author-search (the list filters to
+   that author); it opens ProfilePage instead. World rows reuse the EXISTING
+   WorldTemplate look. Showcase edits: NEW set_profile_showcase.
 ============================================================================= */
 
 (function (IW) {
   'use strict';
-  var esc = function (s) { return IW.esc(s == null ? '' : s); };
+  var esc = IW.esc;
   var lib = IW.lib;
   var MAX = IW.SHOWCASE_MAX;
 
@@ -82,9 +88,11 @@
           (opts.showcase === 'in' ? '<i class="fa-solid fa-star"></i>In your showcase' : '<i class="fa-regular fa-star"></i>Add to showcase') + '</button>' : '') +
       '</div></div>';
   };
+  // #integrate EXISTING WorldTemplate buttons: favourite (heart), Play,
+  //       Make copy (CommunityWorld.copy), Share (sharing_flows).
   IW.wireWorldRow = function (el, redraw) {
-    var w = IW.worlds.find(function (x) { return x.id === el.getAttribute('data-wid'); });
-    IW.$('.heart-btn', el).onclick = function () { w.liked = !w.liked; redraw(); };
+    var id = el.getAttribute('data-wid');
+    IW.$('.heart-btn', el).onclick = function () { IW.server.call('toggle_world_favourite', id); redraw(); };
     IW.$('.w-play', el).onclick = function () { IW.demoOnly('Playing a world'); };
     IW.$('.w-copy', el).onclick = function () { IW.demoOnly('Copying a world'); };
     IW.$('.w-share', el).onclick = function () { IW.toast('Share link copied (demo)', 'fa-link'); };
@@ -99,29 +107,24 @@
       var name = IW.routeArg || '';
       var me = name === IW.ME.name;
 
-      function worldsOf() { return IW.worlds.filter(function (w) { return w.author === name; }); }
-      function stylesOf() { return IW.community.filter(function (c) { return c.author === name; }); }
-
       function draw() {
-        var worlds = worldsOf(), styles = stylesOf();
-        if (!worlds.length && !styles.length) {
+        var prof = IW.server.call('get_author_profile', name);   // #integrate NEW get_author_profile
+        if (!prof) {
           root.innerHTML = '<div class="page"><a class="back-link" href="#/styles"><i class="fa-solid fa-arrow-left"></i>&nbsp; Back to Community styles</a>' +
             '<h1 class="page-title">Player not found</h1><p class="center">No one called <b>' + esc(name) + '</b> has published anything.</p></div>';
           return;
         }
+        var worlds = prof.worlds, styles = prof.styles;
         var v = viewFor(name);
-        var prof = IW.profileFor(name);
-        // Drop showcase entries that were since deleted.
-        prof.worldShowcase = prof.worldShowcase.filter(function (id) { return worlds.some(function (w) { return w.id === id; }); });
-        prof.styleShowcase = prof.styleShowcase.filter(function (id) { return styles.some(function (s) { return s.id === id; }); });
         var isW = v.tab === 'worlds';
-        var turns = worlds.reduce(function (a, w) { return a + w.turns; }, 0);
-        var images = styles.reduce(function (a, s) { return a + IW.styleImages(s); }, 0);
+        var turns = prof.turns, images = prof.images;
         var sorts = isW ? WORLD_SORTS : STYLE_SORTS;
         if (!sorts.some(function (x) { return x.id === v.sort; })) v.sort = sorts[0].id;
         var sort = sorts.find(function (x) { return x.id === v.sort; });
         var list = (isW ? worlds : styles).slice().sort(function (a, b) { return sort.key(b) - sort.key(a); });
         var scIds = isW ? prof.worldShowcase : prof.styleShowcase;
+        // #integrate NEW set_profile_showcase (own profile only).
+        function saveShowcase() { IW.server.call('set_profile_showcase', isW ? 'worlds' : 'styles', scIds); draw(); }
 
         root.innerHTML =
           '<div class="page profile">' +
@@ -184,10 +187,10 @@
             if (i >= 0) scIds.splice(i, 1);
             else if (scIds.length >= MAX) { IW.toast('Your showcase holds ' + MAX + '. Remove one first.', 'fa-circle-info'); return; }
             else scIds.push(id);
-            draw();
+            saveShowcase();
           };
         });
-        wireShowcaseDrag(root, scIds, draw);
+        wireShowcaseDrag(root, scIds, saveShowcase);
       }
 
       IW.pages['/user'].refresh = draw;
@@ -222,8 +225,8 @@
       '<div class="sc-row">' + tiles.join('') + '</div></div>';
   }
 
-  // Reorder pinned items by dragging (own profile).
-  function wireShowcaseDrag(root, ids, draw) {
+  // Reorder pinned items by dragging (own profile). save() stores and redraws.
+  function wireShowcaseDrag(root, ids, save) {
     var from = null;
     IW.$$('.sc-tile[draggable]', root).forEach(function (t) {
       t.addEventListener('dragstart', function (e) { from = +t.getAttribute('data-i'); t.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(from)); });
@@ -234,7 +237,7 @@
         e.preventDefault();
         var to = +t.getAttribute('data-i');
         if (from !== null && from !== to) { var x = ids.splice(from, 1)[0]; ids.splice(to, 0, x); }
-        from = null; draw();
+        from = null; save();
       });
     });
   }

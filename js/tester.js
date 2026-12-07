@@ -30,11 +30,19 @@
      • Any other slot / style shows a "Can't actually generate in the demo" card.
      • The site would send one image request per filled slot (in parallel,
        with the style wrapper applied exactly as in-story) and charge credits.
+
+   #integrate NEW full-page form StyleBulkTesterPage (GUARDED in
+   TopBar/page_policy.py only if a run in progress should be confirmed;
+   pictures keep drawing on the server either way). Drawing: EXTEND
+   ImageStyle.start_test_image / test_image_progress (see server.js
+   start_test_images). AI: the image models. The prompt fields are the
+   site's own image-prompt parts (Appearance, Clothing, Expression /
+   Position, Setting; or Appearance, Scenery).
 ============================================================================= */
 
 (function (IW) {
   'use strict';
-  var esc = function (s) { return IW.esc(s == null ? '' : s); };
+  var esc = IW.esc;
   var lib = IW.lib;
   var MAX = 20;
 
@@ -54,7 +62,7 @@
 
   var MAX_IMAGES = 5;
 
-  var T = IW.tester = {
+  var T = {
     prompt: JSON.parse(JSON.stringify(DEFAULT_PROMPT)),
     perStyle: 1,
     slots: DEFAULT_STYLE_IDS.map(function (id, i) {
@@ -166,9 +174,7 @@
 
     function drawFields() {
       IW.$('.t-fields', root).innerHTML = fieldsHtml();
-      IW.$('.t-per', root).addEventListener('change', function (e) { T.perStyle = +e.target.value; drawControls(); });
-
-    IW.$$('input[name=tchar]', root).forEach(function (r) { r.checked = (r.value === 'yes') === T.prompt.character; });
+      IW.$$('input[name=tchar]', root).forEach(function (r) { r.checked = (r.value === 'yes') === T.prompt.character; });
       IW.$$('.t-fields textarea', root).forEach(function (ta) {
         ta.addEventListener('input', function () { T.prompt[ta.getAttribute('data-k')] = ta.value; });
       });
@@ -181,7 +187,7 @@
       IW.$('.t-per', root).value = String(T.perStyle);
       IW.$('.t-cost-detail', root).textContent = n ? n + ' style' + (n === 1 ? '' : 's') + (T.perStyle > 1 ? ' × ' + T.perStyle + ' images' : '') + ' selected' + (T.slots.length > n ? ' · ' + (T.slots.length - n) + ' empty (free)' : '') : 'Choose at least one style';
       var gb = IW.$('.generate-btn', root);
-      gb.disabled = !n || cost > IW.state.credits || T.slots.some(function (s) { return s.result === 'loading'; });
+      gb.disabled = !n || cost > IW.server.call('get_credits') || T.slots.some(function (s) { return s.result === 'loading'; });
     }
 
     function drawSlots() {
@@ -197,17 +203,15 @@
         b.onclick = function () {
           if (T.slots.length >= MAX) return;
           T.slots.splice(+b.getAttribute('data-at'), 0, { key: IW.uid('slot'), styleId: null, result: null });
-          drawAll();
+          drawSlots();
         };
       });
       drawControls();
     }
 
-    function drawAll() { drawSlots(); }
-
     function pick(sl) {
       IW.openPicker({ mode: 'select', selectedId: sl.styleId, onSelect: function (s) {
-        sl.styleId = s.id; sl.result = null; drawAll();
+        sl.styleId = s.id; sl.result = null; drawSlots();
       } });
     }
 
@@ -221,7 +225,7 @@
           var n = sl.result.images.length;
           if (e.target.closest('.t-prev')) sl.result.view = (sl.result.view - 1 + n) % n;
           if (e.target.closest('.t-next')) sl.result.view = (sl.result.view + 1) % n;
-          drawAll(); return;
+          drawSlots(); return;
         }
         if (e.target.closest('.zoom') || (sl.result && sl.result !== 'loading' && e.target.closest('.slot-pic'))) { openResults(sl); return; }
         if (sl.result === 'loading') return;
@@ -231,14 +235,14 @@
       if (ed) ed.onclick = function () {
         // #help Edit works exactly as it does today: your own styles open in
         //       the editor; anyone else's open read-only with Customize.
-        if (lib.kindOf(s) === 'own') IW.openEditor(s, { onSaved: drawAll });
-        else IW.openViewer(s, { onChange: drawAll });
+        if (lib.kindOf(s) === 'own') IW.openEditor(s, { onSaved: drawSlots });
+        else IW.openViewer(s, { onChange: drawSlots });
       };
       var cl = IW.$('.t-clear', el);
-      if (cl) cl.onclick = function () { sl.styleId = null; sl.result = null; drawAll(); };
+      if (cl) cl.onclick = function () { sl.styleId = null; sl.result = null; drawSlots(); };
       IW.$('.t-remove', el).onclick = function () {
         if (T.slots.length <= 1) { IW.toast('The tester needs at least one slot', 'fa-circle-info'); return; }
-        T.slots.splice(i, 1); drawAll();
+        T.slots.splice(i, 1); drawSlots();
       };
     }
 
@@ -253,7 +257,7 @@
       });
       IW.lightbox(items, done.indexOf(sl), 'Bulk Tester results', {
         onImage: function (i, k) { done[i].result.view = k; },
-        onClose: drawAll,
+        onClose: drawSlots,
       });
     }
 
@@ -262,14 +266,14 @@
       var want = +e.target.value, have = T.slots.length;
       if (want > have) {
         for (var i = have; i < want; i++) T.slots.push({ key: IW.uid('slot'), styleId: null, result: null });
-        drawAll(); return;
+        drawSlots(); return;
       }
       var toRemove = have - want;
       var emptyIdx = [];
       for (var j = T.slots.length - 1; j >= 0 && emptyIdx.length < toRemove; j--) if (!T.slots[j].styleId) emptyIdx.push(j);
       if (emptyIdx.length >= toRemove) {
         emptyIdx.forEach(function (k) { T.slots.splice(k, 1); });
-        drawAll(); return;
+        drawSlots(); return;
       }
       var extra = toRemove - emptyIdx.length;
       IW.confirm('Remove selected styles?',
@@ -281,7 +285,7 @@
         for (var r = 0; r < extra; r++) {
           for (var k = T.slots.length - 1; k >= 0; k--) if (T.slots[k].styleId) { T.slots.splice(k, 1); break; }
         }
-        drawAll();
+        drawSlots();
       });
     });
 
@@ -294,16 +298,20 @@
     IW.$('.generate-btn', root).addEventListener('click', function () {
       var list = filled(), cost = totalCost();
       if (!list.length) return;
-      IW.spendCredits(cost);
+      // #integrate EXTEND ImageStyle.start_test_image (see server.js). The
+      //       server works out and charges the cost; the page only shows it.
+      IW.showCredits(IW.server.call('start_test_images',
+        list.map(function (sl) { return { model: slotStyle(sl).model }; }), T.perStyle).credits);
       list.forEach(function (sl) { sl.result = 'loading'; });
-      drawAll();
-      list.forEach(function (sl, k) {
+      drawSlots();
+      // DEMO ONLY: pictures "arrive" one by one after a short wait.
+      list.forEach(function (sl, n) {
         setTimeout(function () {
           var imgs = [];
           for (var k = 1; k <= T.perStyle; k++) imgs.push(resultCandidates(sl, k));
           sl.result = { images: imgs, view: 0 };
-          drawAll();
-        }, 900 + k * 350 + Math.random() * 400);
+          drawSlots();
+        }, 900 + n * 350 + Math.random() * 400);
       });
       var pics = list.length * T.perStyle;
       IW.toast('Generating ' + pics + ' picture' + (pics === 1 ? '' : 's') + ' — ' + cost + ' credits', 'fa-wand-magic-sparkles');
@@ -312,6 +320,6 @@
     IW.$('.go-back', root).onclick = function () { if (history.length > 1) history.back(); else location.hash = '#/'; };
 
     drawFields();
-    drawAll();
+    drawSlots();
   }
 })(window.IW);

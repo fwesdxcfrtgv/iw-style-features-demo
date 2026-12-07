@@ -48,15 +48,31 @@ Anything on the site that isn't part of this feature (Play, Load game, Settings�
 
 ## For the site's developers
 
-Every file starts with a header explaining what it is. Comments tagged `#help` explain the design decisions, what is faked, and what the real version would need. To list them all:
+**Start with [INTEGRATION.md](INTEGRATION.md)**: the step-by-step list of everything needed to build this into the real site.
+
+The demo is built the way the site is. Infinite Worlds is an Anvil app where pages never touch data directly: every read and write is a server call. Here, the pages likewise never touch the data (`js/data.js`). They call `IW.server.call('<name>', …)`, the demo's copy of `anvil.server.call`. So each function in `js/server.js` is one server method the site needs, under the name of the site's existing method where there is one (`picker_payload`, `save_style`, `duplicate_style`, `delete_style`, `start_share`, `start_draft_preview`…).
+
+The demo itself stays plain HTML/JavaScript, because GitHub Pages can only host static files and Anvil apps need Anvil's servers. The site's language appears in `anvil/`: a shared rules module, a server module and tests, all in Python.
+
+Two comment tags:
+
+- `#integrate` marks every place the demo stands in for something the site must supply: a data table, a server method, image generation, credits, an existing form. It says **EXISTING** (reuse it), **EXTEND** (add to it), **NEW** (write it) or **DEMO ONLY** (leave it out).
+- `#help` explains design decisions and what is faked.
+
+To list them:
 
 ```
+grep -rn "#integrate" js index.html
 grep -rn "#help" js css
 ```
 
 | File | Purpose | Needed on the real site? |
 |---|---|---|
-| `js/data.js` | Fake data, and the record fields the feature adds (marked **NEW**) | The **NEW** fields describe the data-model change |
+| `js/server.js` | **The demo's server.** Every data read and write, with the field map to the site's `image_style` columns | Each function becomes a server method (see INTEGRATION.md) |
+| `js/data.js` | Fake data tables, and the record fields the feature adds (marked **NEW**) | The **NEW** fields describe the data-model change |
+| `anvil/client_code/style_rules.py` | Shared rules in Python: versions, the publish checklist, attribution, ratings, showcases | Yes: drop-in, tested |
+| `anvil/server_code/community_styles.py` | The new server calls in Python, against proposed tables | Starting point (it has not been run against the real app) |
+| `anvil/tests/test_style_rules.py` | Tests for the rules (`python -m unittest discover -s anvil/tests`) | Yes |
 | `js/style-editor.js` | Library actions (add, customize, publish, update), the Edit and View dialogs, the update flow | Logic to re-implement |
 | `js/style-picker.js` | The Image Style dialog with the additions | The additions slot into the existing picker |
 | `js/community.js` | Community Styles, Manage, Edit Tags, Stats | New pages |

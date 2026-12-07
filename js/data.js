@@ -1,5 +1,5 @@
 /* =============================================================================
-   data.js — ALL of the demo's fake data lives here.
+   data.js — ALL of the demo's fake data lives here: the demo's "data tables".
 
    #help WHAT THIS FILE IS
    The real site reads styles from its Anvil data tables (the `image_style`
@@ -7,6 +7,20 @@
    every style, author, count and stat below is invented and held in memory.
    Nothing is saved: reloading the page resets the demo to exactly this data.
    That is deliberate — it makes screenshots repeatable.
+
+   #help THE RULE THAT MAKES THIS PORTABLE
+   Only js/server.js reads or writes IW.db. Every page goes through
+   IW.server.call('<name>', ...), the demo's copy of anvil.server.call. So
+   each IW.db container below is one data table on the site, and each
+   server.js function is one server method. INTEGRATION.md lists them all.
+
+     IW.db.communityStyles   #integrate NEW TABLE community_styles (published listings)
+     IW.db.myStyles          #integrate EXISTING TABLE image_style, type='user', user=me
+     IW.db.library           #integrate NEW TABLE style_library (what you've added)
+     IW.db.standardStyles    #integrate EXISTING TABLE image_style, type='standard'
+     IW.db.communityWorlds   #integrate EXISTING TABLE community_worlds
+     IW.db.profiles          #integrate NEW COLUMNS on user_data (showcases)
+     IW.db.account           #integrate EXISTING credits + the game's current style
 
    #help HOW TO SWAP IN REAL DATA
    Each community style has a `num` (01, 02, …). That number is how the demo
@@ -16,7 +30,9 @@
 
    #help FOR THE SITE'S DEVELOPERS
    Fields marked NEW are the ones this feature adds to a style record.
-   Everything else already exists on the site's image_style rows.
+   Everything else already exists on the site's image_style rows, under the
+   names in the FIELD MAP at the top of js/server.js (name → display_name,
+   charStart → definition.imageStyleCharacterPre, and so on).
 ============================================================================= */
 
 window.IW = window.IW || {};
@@ -24,10 +40,24 @@ window.IW = window.IW || {};
 (function (IW) {
   'use strict';
 
+  // The demo's data tables. Only js/server.js touches them (see header).
+  var db = IW.db = {};
+
+  // One seeded random-number generator, so every load builds identical data.
+  // #help DEMO ONLY: invented data. Each use below has its own seed so that
+  //       adding styles doesn't reshuffle the worlds, and so on.
+  function seeded(seed) {
+    return function () { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  }
+
   // ---------------------------------------------------------------------------
   // Image models. Names are the site's own public nicknames.
   // #help Costs are per picture, as confirmed by the requester:
   //       every model is 4 credits except Gryphon, which is 8.
+  // #integrate EXISTING image_model table (services.model.image_model):
+  //       ImageModel.offered_rows() for the list, credits_per_image(name) for
+  //       the cost. `id` is the table's `name` ('gryphon', 'wyvern', …); the
+  //       Flux.1 / SD1.5 ids here are guesses. Don't copy this list: read it.
   // ---------------------------------------------------------------------------
   IW.MODELS = [
     { id: 'manticore', name: 'Manticore', cost: 4 },
@@ -44,6 +74,9 @@ window.IW = window.IW || {};
   // The five sample scenes every style is previewed with. The first four are
   // character pictures; Jungle is a scenery picture (no character), which is
   // why it is drawn with the style's Scenery start/end instead.
+  // #integrate EXISTING preview_subject_catalogue() (server module
+  //       style_preview_generation): the site's own preview subjects. Use its
+  //       keys and names; these five are the requester's.
   // ---------------------------------------------------------------------------
   IW.SAMPLES = [
     { id: 'Knight',    character: true },
@@ -57,6 +90,11 @@ window.IW = window.IW || {};
   // NEW: style tags. Agreed list (requester's list + additions).
   // #help Worlds already have tags with small emoji icons; styles reuse that
   //       look. Icons here are emoji so they need no extra assets.
+  // #integrate NEW style tag list. Either rows in the existing `tags` table
+  //       with a new kind='style' column (worlds' tags live there, with
+  //       usage_count kept by CommunityWorld.set_tags), or a constant list in a
+  //       shared client module like services.tag_vocabulary. Stored on a
+  //       listing as `tags` (simple list of names).
   // ---------------------------------------------------------------------------
   IW.TAGS = [
     ['Lifelike', '🧍'], ['Photograph', '📷'], ['Candid', '🤳'], ['Cinematic', '🎬'],
@@ -73,10 +111,15 @@ window.IW = window.IW || {};
   };
 
   // The signed-in demo user. Fictional on purpose.
+  // #integrate EXISTING anvil.users.get_user() for the id, and the player's
+  //       author name (user_data.author_name, the name worlds are published
+  //       under) for `name`. Profiles and "by X" lines use the author name.
   IW.ME = { id: 'u-me', name: 'Wanderer' };
 
-  // Credits shown in the top bar. Generating in the Bulk Tester spends these.
-  IW.state = { credits: 3077 };
+  // Credits shown in the top bar, and the style the current game uses.
+  // #integrate EXISTING the top bar's credit balance (callableGetTopBarStatus)
+  //       and the game's image style link (ImageStyle.write_into_adventure).
+  db.account = { credits: 3077 };
 
   // ---------------------------------------------------------------------------
   // Prompt helpers. Real styles have long hand-written prompts; these build
@@ -102,6 +145,10 @@ window.IW = window.IW || {};
   // site (assets/official/style-thumbs). They are Knight pictures only, so
   // until the requester's real images arrive the other four samples show a
   // placeholder. `basedOn` (NEW) names the style this one was customised from.
+  // #integrate NEW TABLE community_styles: one row per published style.
+  //       See INTEGRATION.md for every column. Each row points at its
+  //       author's own image_style row (style), so the author keeps editing
+  //       their copy and "Update published style" copies it across.
   // ---------------------------------------------------------------------------
   var COMMUNITY_ROWS = [
     [1,  'Grimdark Cinema',        'gryphon', 'Vesper',        1.12, ['Lifelike', 'Cinematic', 'Photograph'], 2,  1840, 3122, 412, 98, 61, 3,  'moody, desaturated cinematic film still', 'Low-key lighting, deep shadows, anamorphic lens flare, fine film grain.', null],
@@ -162,7 +209,7 @@ window.IW = window.IW || {};
     };
   }
 
-  IW.community = COMMUNITY_ROWS.map(makeStyle);
+  db.communityStyles = COMMUNITY_ROWS.map(makeStyle);
 
   // ---------------------------------------------------------------------------
   // FILLER styles, so the page navigation has thousands-of-styles scale to
@@ -171,10 +218,10 @@ window.IW = window.IW || {};
   // those still lead the default sorts. They have no sample pictures of their
   // own: Knight reuses an official thumbnail and the rest are placeholders.
   // Set FILLER_COUNT to 0 to remove them.
+  // #integrate DEMO ONLY: delete. The real table supplies the volume.
   // ---------------------------------------------------------------------------
   var FILLER_COUNT = 1240;
-  var seed = 20261205;
-  function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+  var rnd = seeded(20261205);
   function pick(a) { return a[Math.floor(rnd() * a.length)]; }
   function int(lo, hi) { return lo + Math.floor(rnd() * (hi - lo + 1)); }
   var ADJ = ['Velvet', 'Rusted', 'Moonlit', 'Pastel', 'Gritty', 'Dreamy', 'Gilded', 'Faded', 'Electric', 'Misty', 'Sunburnt', 'Frosted',
@@ -193,7 +240,7 @@ window.IW = window.IW || {};
     var base = rnd() < 0.15 ? COMMUNITY_ROWS[int(0, COMMUNITY_ROWS.length - 1)] : null;
     var p = prompts(nm.toLowerCase() + ' ' + pick(LOOKS), 'A distinctive look with consistent lighting and colour.');
     var author = pick(AUTHORS);
-    IW.community.push({
+    db.communityStyles.push({
       id: 'f' + fi, num: null, filler: true, name: nm, model: pick(['gryphon', 'gryphon', 'gryphon', 'wyvern', 'manticore', 'flux1', 'sd15']),
       author: author, authorId: 'u-' + author.toLowerCase(), version: Math.round((1 + int(0, 40) / 100) * 100) / 100, tags: tg,
       thumb: int(0, 22), likes: int(1, 280), adds: int(1, 330), worldUses: int(0, 15), trending: int(1, 44),
@@ -207,13 +254,13 @@ window.IW = window.IW || {};
 
   // A few hand-made styles get the site's other filter types, so the viewer
   // shows them too.
-  IW.community[4].filters = [{ type: 'monochrome' }, { type: 'colour', brightness: 95, contrast: 125, saturation: 100 }];
-  IW.community[5].filters = [{ type: 'face', mode: 'normal' }, { type: 'rgb', red: 108, green: 100, blue: 92 }];
-  IW.community[19].filters = [{ type: 'face', mode: 'smooth' }];
+  db.communityStyles[4].filters = [{ type: 'monochrome' }, { type: 'colour', brightness: 95, contrast: 125, saturation: 100 }];
+  db.communityStyles[5].filters = [{ type: 'face', mode: 'normal' }, { type: 'rgb', red: 108, green: 100, blue: 92 }];
+  db.communityStyles[19].filters = [{ type: 'face', mode: 'smooth' }];
 
   // A couple of styles the demo user has already liked, so "Liked" sort has rows.
   ['c2', 'c5', 'c16'].forEach(function (id) {
-    var s = IW.community.find(function (x) { return x.id === id; });
+    var s = db.communityStyles.find(function (x) { return x.id === id; });
     s.liked = true;
   });
 
@@ -221,9 +268,13 @@ window.IW = window.IW || {};
   // The demo user's OWN styles ("Your styles" in the picker).
   // #help One is already published so the "update or copy?" save flow,
   //       Manage page and Stats popup all have something to show.
+  // #integrate EXISTING image_style rows with type='user' and user=me — the
+  //       same "Your styles" the picker already lists (picker_payload's
+  //       `mine`). NEW fields: version, tags, basedOn, publishedId,
+  //       publishedVersion (see INTEGRATION.md).
   // ---------------------------------------------------------------------------
   var myPub = prompts('brooding cinematic photograph with teal and amber grading', 'Cool shadows, warm practical lights, wet reflective surfaces.');
-  IW.myStyles = [
+  db.myStyles = [
     {
       id: 'm1', num: null, name: 'Teal & Amber Nights', model: 'gryphon', author: IW.ME.name, authorId: IW.ME.id,
       version: 1.04, tags: ['Cinematic', 'Lifelike', 'Photograph'], thumb: 3,
@@ -253,7 +304,7 @@ window.IW = window.IW || {};
   ];
 
   var myComic = prompts('bold graphic-novel illustration with ember-orange spot colour', 'Thick brush inks, flat greys, one warm accent colour, halftone dots in the shadows.');
-  IW.myStyles.splice(1, 0, {
+  db.myStyles.splice(1, 0, {
     id: 'm4', num: null, name: 'Ink & Ember Comics', model: 'wyvern', author: IW.ME.name, authorId: IW.ME.id,
     version: 1.11, tags: ['Comic Book', 'Ink/Sketch', 'Stylistic'], thumb: 7,
     separate: true, upscale: false, filters: [{ type: 'colour', brightness: 100, contrast: 120, saturation: 90 }],
@@ -262,15 +313,15 @@ window.IW = window.IW || {};
   });
 
   // The published copies of the user's two published styles, as others see them.
-  IW.community.push(Object.assign({}, IW.myStyles[0], {
+  db.communityStyles.push(Object.assign({}, db.myStyles[0], {
     id: 'c-m1', num: null, likes: 214, adds: 388, worldUses: 47, trending: 64,
     publishedAt: NOW - 45 * DAY, updatedAt: NOW - 7 * DAY, liked: false, published: true,
-    tags: IW.myStyles[0].tags.slice(),
+    tags: db.myStyles[0].tags.slice(),
   }));
-  IW.community.push(Object.assign({}, IW.myStyles[1], {
+  db.communityStyles.push(Object.assign({}, db.myStyles[1], {
     id: 'c-m4', num: null, likes: 96, adds: 151, worldUses: 12, trending: 45,
     publishedAt: NOW - 120 * DAY, updatedAt: NOW - 33 * DAY, liked: false, published: true,
-    tags: IW.myStyles[1].tags.slice(),
+    tags: db.myStyles[1].tags.slice(),
   }));
 
   // ---------------------------------------------------------------------------
@@ -280,15 +331,17 @@ window.IW = window.IW || {};
   //       demo user's own rating (0 = not rated). On the site this would be a
   //       ratings table (user, style, criterion, stars) with cached totals.
   //       Starting numbers are invented, from a fixed seed.
+  // #integrate NEW TABLE style_ratings (user, listing, criterion, stars) +
+  //       NEW cached columns on community_styles (rating_<criterion>_sum and
+  //       _count) so sorting never has to add up every vote.
   // ---------------------------------------------------------------------------
   IW.RATING_CRITERIA = [
     { id: 'consistency', label: 'Consistency', help: 'Does it give the same look turn after turn, across characters and scenes?' },
     { id: 'quality', label: 'Quality', help: 'Clean, detailed pictures without glitches, extra fingers or muddy faces.' },
     { id: 'aesthetic', label: 'Aesthetic', help: 'How good it looks: would you want your story drawn this way?' },
   ];
-  var rseed = 4242;
-  function rr() { rseed = (rseed * 1103515245 + 12345) % 2147483648; return rseed / 2147483648; }
-  IW.community.forEach(function (c) {
+  var rr = seeded(4242);
+  db.communityStyles.forEach(function (c) {
     var votes = Math.max(3, Math.round(c.adds * (0.08 + rr() * 0.12)));
     var base = c.filler ? 2.6 + rr() * 1.9 : 3.6 + rr() * 1.3; // hand-made styles rate higher
     c.ratings = {};
@@ -305,26 +358,33 @@ window.IW = window.IW || {};
   // at the version the user added. `updateAvailable` drives the green arrow.
   // #help On the site this would be a link row (user, community style id,
   //       version added) — the snapshot here just stands in for that.
+  // #integrate NEW TABLE style_library (user, listing, version_added,
+  //       definition snapshot, superseded). A snapshot, not a live link: the
+  //       author changing their style must not change a player's pictures
+  //       until the player chooses Update.
   // ---------------------------------------------------------------------------
   function snapshot(id, version) {
-    var s = IW.community.find(function (x) { return x.id === id; });
+    var s = db.communityStyles.find(function (x) { return x.id === id; });
     return Object.assign({}, s, {
       id: 'i-' + id + '-' + version, sourceId: id, version: version, tags: s.tags.slice(), filters: s.filters.slice(),
     });
   }
-  IW.imported = [snapshot('c2', 2.04), snapshot('c4', 1.02), snapshot('c5', 1.08)];
+  db.library = [snapshot('c2', 2.04), snapshot('c4', 1.02), snapshot('c5', 1.08)];
   // 16-Bit Hero was added at v1.02; the author has since published v1.05.
-  IW.imported[1].charEnd = 'Limited palette, hard pixel edges, no anti-aliasing.';
+  db.library[1].charEnd = 'Limited palette, hard pixel edges, no anti-aliasing.';
 
   // ---------------------------------------------------------------------------
   // Standard styles (the site's defaults) per model, as in the real picker.
+  // #integrate EXISTING image_style rows with type='standard' (seeded by
+  //       image_style_service; picker_payload already returns them in seed
+  //       order). Nothing new here.
   // ---------------------------------------------------------------------------
   function std(id, name, model, thumb, look) {
     var p = prompts(look, 'Balanced exposure and natural colour.');
     return Object.assign({ id: id, num: null, name: name, model: model, author: 'Infinite Worlds', thumb: thumb,
       version: null, tags: [], separate: true, upscale: false, filters: [], standard: true }, p);
   }
-  IW.standard = [
+  db.standardStyles = [
     std('s1', 'Example photograph 1', 'gryphon', 11, 'realistic photograph'),
     std('s2', 'Example photograph 2', 'gryphon', 20, 'glamorous realistic photograph'),
     std('s3', 'Example anime', 'gryphon', 8, 'anime illustration'),
@@ -340,29 +400,9 @@ window.IW = window.IW || {};
   ];
 
   // The style the "current adventure" is using (shown as CURRENT STYLE).
-  IW.state.currentStyleId = 's1';
-
-  // ---------------------------------------------------------------------------
-  // Fake 30-day history for the Stats popup on Manage Community Styles.
-  // #help Real numbers would come from the image-generation log, grouped by
-  //       style id: credits spent, pictures made, distinct players, and
-  //       pictures per story turn (a high number means players are
-  //       regenerating a lot to get a picture they like).
-  // ---------------------------------------------------------------------------
-  IW.fakeDaily = function (seed, n) {
-    var out = [], x = seed;
-    for (var i = 0; i < n; i++) {
-      x = (x * 9301 + 49297) % 233280;
-      out.push(Math.round(40 + (x / 233280) * 120 + i * 3));
-    }
-    return out;
-  };
-
-  // All-time pictures drawn with a published style. Shared by the Stats popup
-  // and the profile page so the two always agree.
-  IW.styleImages = function (l) {
-    return IW.fakeDaily(l.likes + l.adds, 30).reduce(function (a, b) { return a + b; }, 0) * 4 + l.adds * 9;
-  };
+  // #integrate EXISTING the game's applied style (picker_payload's
+  //       `applied`). The ids here are demo ids, not image_style uuids.
+  db.account.currentStyleId = 's1';
 
   // ---------------------------------------------------------------------------
   // NEW: COMMUNITY WORLDS, so profile pages have worlds to list.
@@ -370,6 +410,10 @@ window.IW = window.IW || {};
   //       is the same. Every style author also gets 1–8 worlds. Covers reuse
   //       the site's own example-world pictures and style thumbnails. On the
   //       site this is the existing published-worlds table.
+  // #integrate EXISTING TABLE community_worlds (services.model.worlds.community
+  //       .CommunityWorld): author_name, title, version, tag_display,
+  //       description, turns_played, created_at, last_updated_at,
+  //       preview_image_url. DEMO ONLY: the generator below — delete it.
   // ---------------------------------------------------------------------------
   IW.WORLD_TAGS = [
     ['Fantasy', '🧙'], ['Sci-Fi', '🚀'], ['Mystery', '🔍'], ['Horror', '👻'], ['Romance', '💕'], ['Adventure', '🗺️'],
@@ -400,23 +444,22 @@ window.IW = window.IW || {};
     'assets/official/worlds/hogwarts-professor.jpg'];
   for (var ci = 0; ci < 23; ci++) COVERS.push('assets/official/style-thumbs/thumb-' + (ci < 10 ? '0' : '') + ci + '.webp');
 
-  var wseed = 777;
-  function wr() { wseed = (wseed * 1103515245 + 12345) % 2147483648; return wseed / 2147483648; }
+  var wr = seeded(777);
   function wpick(a) { return a[Math.floor(wr() * a.length)]; }
   function wint(lo, hi) { return lo + Math.floor(wr() * (hi - lo + 1)); }
 
   var authorNames = [];
-  IW.community.forEach(function (c) { if (authorNames.indexOf(c.author) < 0) authorNames.push(c.author); });
-  IW.worlds = [];
+  db.communityStyles.forEach(function (c) { if (authorNames.indexOf(c.author) < 0) authorNames.push(c.author); });
+  db.communityWorlds = [];
   authorNames.forEach(function (name) {
     var n = name === IW.ME.name ? 3 : wint(1, 8);
-    var big = !IW.community.find(function (c) { return c.author === name && c.filler; }); // hand-made authors get busier worlds
+    var big = !db.communityStyles.find(function (c) { return c.author === name && c.filler; }); // hand-made authors get busier worlds
     for (var k = 0; k < n; k++) {
       var tg = [], tc = wint(2, 5);
       while (tg.length < tc) { var t = wpick(IW.WORLD_TAGS).name; if (tg.indexOf(t) < 0) tg.push(t); }
       var made = wint(20, 700);
-      IW.worlds.push({
-        id: 'w' + IW.worlds.length, author: name, authorId: 'u-' + name.toLowerCase(),
+      db.communityWorlds.push({
+        id: 'w' + db.communityWorlds.length, author: name, authorId: 'u-' + name.toLowerCase(),
         title: wpick(W_START) + ' ' + wpick(W_ADJ) + ' ' + wpick(W_NOUN),
         version: Math.round((1 + wint(0, 30) / 100) * 100) / 100,
         tags: tg, img: wpick(COVERS),
@@ -428,32 +471,33 @@ window.IW = window.IW || {};
       });
     }
   });
-  IW.worlds.forEach(function (w) { if (w.authorId === 'u-' + IW.ME.name.toLowerCase()) w.authorId = IW.ME.id; });
+  db.communityWorlds.forEach(function (w) { if (w.authorId === 'u-' + IW.ME.name.toLowerCase()) w.authorId = IW.ME.id; });
 
   // ---------------------------------------------------------------------------
   // NEW: profile showcases — up to 4 worlds and 4 styles a player pins to the
   // top of their profile. Other players' picks are preset (their most played
   // / most added); yours start with one style so the empty slots show.
+  // #integrate NEW COLUMNS on user_data: world_showcase and style_showcase
+  //       (simple lists of up to SHOWCASE_MAX uuids, in display order).
+  //       joinedAt = the user's signed_up date. DEMO ONLY: the preset picks.
   // ---------------------------------------------------------------------------
   IW.SHOWCASE_MAX = 4;
-  IW.profiles = {};
-  IW.profileFor = function (name) {
-    if (!IW.profiles[name]) {
-      var ws = IW.worlds.filter(function (w) { return w.author === name; }).sort(function (a, b) { return b.turns - a.turns; });
-      var ss = IW.community.filter(function (c) { return c.author === name; }).sort(function (a, b) { return b.adds - a.adds; });
+  db.profiles = {};
+  // Lazily makes a player's profile row the first time it's asked for.
+  db.profileFor = function (name) {
+    if (!db.profiles[name]) {
+      var ws = db.communityWorlds.filter(function (w) { return w.author === name; }).sort(function (a, b) { return b.turns - a.turns; });
+      var ss = db.communityStyles.filter(function (c) { return c.author === name; }).sort(function (a, b) { return b.adds - a.adds; });
       var take = name.length % 3 + 2; // 2–4, so profiles differ
-      IW.profiles[name] = {
+      db.profiles[name] = {
         worldShowcase: ws.slice(0, Math.min(take, ws.length)).map(function (w) { return w.id; }),
         styleShowcase: ss.slice(0, Math.min(take, ss.length)).map(function (c) { return c.id; }),
         joinedAt: Math.min.apply(null, ws.map(function (w) { return w.createdAt; }).concat(ss.map(function (c) { return c.publishedAt; }), [NOW])) - 30 * DAY,
       };
     }
-    return IW.profiles[name];
+    return db.profiles[name];
   };
-  IW.profileFor(IW.ME.name);
-  IW.profiles[IW.ME.name].worldShowcase = [];
-  IW.profiles[IW.ME.name].styleShowcase = ['c-m4'];
-
-  IW.NOW = NOW;
-  IW.DAY = DAY;
+  db.profileFor(IW.ME.name);
+  db.profiles[IW.ME.name].worldShowcase = [];
+  db.profiles[IW.ME.name].styleShowcase = ['c-m4'];
 })(window.IW);

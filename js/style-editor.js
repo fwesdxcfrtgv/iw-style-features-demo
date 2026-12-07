@@ -18,130 +18,38 @@
 
    #help WHERE THIS LIVES ON THE SITE
    The picker, preview and editor are one Anvil form today
-   (image style picker, "rebuilt for #716"). These additions slot into its
-   editor layer; the read-only view is the same layer with inputs disabled.
+   (MainForm.ChangeImageModelForm, "rebuilt for #716"). These additions slot
+   into its editor layer; the read-only view is the same layer with inputs
+   disabled. #integrate EXTEND MainForm.ChangeImageModelForm.
 ============================================================================= */
 
 (function (IW) {
   'use strict';
-  var esc = function (s) { return IW.esc(s == null ? '' : s); };
+  var esc = IW.esc;
 
   // ===========================================================================
-  // Library: the few operations that change who-owns-what.
-  // #help Each of these would be a server call on the real site.
+  // Library: the client's view of who owns what.
+  // #help The demo's version of the site's services.model layer: each
+  //       function is one server call (js/server.js says which real server
+  //       method it becomes). Only isMine is worked out in the browser.
   // ===========================================================================
   var lib = IW.lib = {};
+  var call = IW.server.call;
 
-  lib.community = function (id) { return IW.community.find(function (c) { return c.id === id; }); };
-  lib.findAny = function (id) {
-    return IW.myStyles.find(function (s) { return s.id === id; }) ||
-      IW.imported.find(function (s) { return s.id === id; }) ||
-      IW.standard.find(function (s) { return s.id === id; }) ||
-      lib.community(id);
-  };
-  lib.kindOf = function (s) {
-    if (IW.myStyles.indexOf(s) >= 0) return 'own';
-    if (IW.imported.indexOf(s) >= 0) return 'imported';
-    if (IW.standard.indexOf(s) >= 0) return 'standard';
-    return 'community';
-  };
-  // The community listing behind a style (for imported / own-published).
-  lib.listingFor = function (s) {
-    var k = lib.kindOf(s);
-    if (k === 'community') return s;
-    if (k === 'imported') return lib.community(s.sourceId);
-    if (k === 'own' && s.publishedId) return lib.community(s.publishedId);
-    return null;
-  };
+  lib.community = function (id) { return call('get_community_style', id); };
+  lib.findAny = function (id) { return call('get_style', id); };
+  lib.kindOf = function (s) { return call('style_kind', s); };
+  lib.listingFor = function (s) { return call('listing_for', s); };
   lib.isMine = function (c) { return c.authorId === IW.ME.id; };
-  lib.importedCopies = function (cid) { return IW.imported.filter(function (i) { return i.sourceId === cid; }); };
-  lib.inLibrary = function (cid) {
-    var c = lib.community(cid);
-    if (c && lib.isMine(c)) return true;
-    return lib.importedCopies(cid).length > 0;
-  };
-  // NEW: the green arrow. The author's listing is newer than the copy you hold.
-  lib.updateAvailable = function (imp) {
-    var src = lib.community(imp.sourceId);
-    if (!src || imp.superseded) return false;
-    return src.version > imp.version + 0.0001;
-  };
-
-  lib.toggleLike = function (c) {
-    c.liked = !c.liked;
-    c.likes += c.liked ? 1 : -1;
-    return c.liked;
-  };
-
-  // Add a community style to "Imported styles" as a frozen snapshot.
-  lib.addToLibrary = function (c) {
-    var snap = Object.assign({}, c, {
-      id: IW.uid('i-'), sourceId: c.id, tags: c.tags.slice(), filters: JSON.parse(JSON.stringify(c.filters || [])),
-    });
-    IW.imported.push(snap);
-    c.adds += 1;
-    return snap;
-  };
-  lib.removeFromLibrary = function (imp) {
-    IW.imported.splice(IW.imported.indexOf(imp), 1);
-    var c = lib.community(imp.sourceId);
-    if (c && !lib.importedCopies(c.id).length) c.adds = Math.max(0, c.adds - 1);
-  };
-
-  // Customize: an editable, unpublished copy in Your styles.
-  // #help Attribution rule (agreed): a copy keeps "Based on <original> by
-  //       <author>" — unless you copied your OWN style, in which case it is
-  //       simply a new style of yours (and keeps whatever attribution the
-  //       original already carried).
-  lib.customize = function (s) {
-    var k = lib.kindOf(s);
-    var basedOn;
-    if (k === 'own') basedOn = s.basedOn || null;
-    else if (k === 'standard') basedOn = { id: s.id, name: s.name, author: 'Infinite Worlds' };
-    else {
-      var src = lib.listingFor(s) || s;
-      basedOn = lib.isMine(src) ? (src.basedOn || null) : { id: src.id, name: src.name, author: src.author };
-    }
-    var copy = Object.assign({}, s, {
-      id: IW.uid('m'), name: s.name + (k === 'own' ? ' (copy)' : ''), author: IW.ME.name, authorId: IW.ME.id,
-      version: 1.00, tags: (s.tags || []).slice(), filters: JSON.parse(JSON.stringify(s.filters || [])),
-      basedOn: basedOn, publishedId: null, publishedVersion: null, previewsReady: true,
-      standard: false, sourceId: undefined, liked: false,
-    });
-    IW.myStyles.push(copy);
-    return copy;
-  };
-
-  var FIELDS = ['name', 'model', 'version', 'tags', 'separate', 'upscale', 'filters', 'charStart', 'charEnd', 'sceneStart', 'sceneEnd', 'basedOn', 'thumb', 'num'];
-  function copyFields(from, to) {
-    FIELDS.forEach(function (f) { to[f] = Array.isArray(from[f]) ? JSON.parse(JSON.stringify(from[f])) : from[f]; });
-  }
-
-  // Publish an own style for the first time.
-  lib.publish = function (own) {
-    var listing = { id: 'c-' + own.id, likes: 0, adds: 0, worldUses: 0, trending: 100, liked: false, published: true,
-      author: IW.ME.name, authorId: IW.ME.id, publishedAt: Date.now(), updatedAt: Date.now() };
-    copyFields(own, listing);
-    IW.community.push(listing);
-    own.publishedId = listing.id;
-    own.publishedVersion = own.version;
-    return listing;
-  };
-  // Push an own style's current state to its listing. Everyone who imported
-  // it now sees the green arrow (because listing.version > their copy).
-  lib.updatePublished = function (own) {
-    var listing = lib.community(own.publishedId);
-    copyFields(own, listing);
-    listing.updatedAt = Date.now();
-    own.publishedVersion = own.version;
-    return listing;
-  };
-  // Delete a listing (Manage → Delete). Your own library copy stays, now
-  // unpublished. #help Players who imported it keep their snapshot.
-  lib.deleteListing = function (listing) {
-    IW.community.splice(IW.community.indexOf(listing), 1);
-    IW.myStyles.forEach(function (s) { if (s.publishedId === listing.id) { s.publishedId = null; s.publishedVersion = null; } });
-  };
+  lib.importedCopies = function (cid) { return call('library_copies', cid); };
+  lib.inLibrary = function (cid) { return call('in_library', cid); };
+  lib.updateAvailable = function (imp) { return call('update_available', imp); };
+  lib.toggleLike = function (c) { return call('toggle_style_like', c.id); };
+  lib.addToLibrary = function (c) { return call('add_style_to_library', c.id); };
+  lib.removeFromLibrary = function (imp) { call('remove_style_from_library', imp.id); };
+  lib.customize = function (s) { return call('duplicate_style', s.id); };
+  lib.canRate = function (c) { return !!c && call('can_rate', c.id); };
+  lib.rate = function (c, k, stars) { call('rate_style', c.id, k, stars); };
 
   // ===========================================================================
   // Shared bits of markup
@@ -224,7 +132,6 @@
       return { candidates: IW.styleImageCandidates(style, sm.id), label: sm.id };
     });
   }
-  IW.samplesFor = samplesFor;
 
   function sampleStrip(style, ready) {
     if (!ready) {
@@ -267,7 +174,6 @@
     { type: 'face', name: 'Face upscaling', desc: 'Improves the definition of faces, at the cost of making them a little more generic — more so with Smooth. Recommended only for photorealistic styles. Applied as the picture is drawn, before the other filters. Doesn’t apply to test images already generated.',
       make: function () { return { type: 'face', mode: 'normal' }; } },
   ];
-  IW.FILTER_TYPES = FILTER_TYPES;
   function filterType(t) { return FILTER_TYPES.find(function (x) { return x.type === t; }); }
 
   function filterCards(filters, readOnly) {
@@ -425,6 +331,8 @@
     var layer = IW.openModal({ cls: 'editor', dismissOnBackdrop: false });
 
     function isDirty() { return JSON.stringify(draft) !== original; }
+    // #integrate EXTEND ImageStyle.save_style (see server.js save_style).
+    function commit(target) { return call('save_style', target, draft, opts.isNew); }
     // Re-render without jumping back to the top of the editor.
     function keepScroll(fn) {
       var sc = IW.$('.editor-scroll', layer.box);
@@ -569,7 +477,8 @@
         IW.$('.regen', box).disabled = true;
         setTimeout(function () {
           draft.previewsReady = true;
-          IW.spendCredits(cost);
+          // #integrate EXISTING ImageStyle.start_draft_preview (see server.js).
+          IW.showCredits(call('start_draft_preview', draft.model).credits);
           IW.toast('Previews generated (' + cost + ' credits). <span class="muted">Demo: existing sample pictures are reused.</span>', 'fa-image');
           render();
         }, 1400);
@@ -603,13 +512,6 @@
       if (!isDirty()) { if (!silent) layer.close(); return Promise.resolve(style); }
       draft.version = nextVersion();
 
-      function commit(target) {
-        var keep = { id: target.id, publishedId: target.publishedId, publishedVersion: target.publishedVersion };
-        Object.assign(target, JSON.parse(JSON.stringify(draft)), keep);
-        if (opts.isNew && IW.myStyles.indexOf(target) < 0) IW.myStyles.push(target);
-        return target;
-      }
-
       // NEW: a published style asks what to do with the change.
       if (style.publishedId) {
         return IW.ask('Update your published style?',
@@ -620,13 +522,10 @@
           [{ id: 'cancel', label: 'Cancel', cls: 'plain' }, { id: 'copy', label: 'Save as unpublished copy' }, { id: 'update', label: 'Update published style', cls: 'solid' }]
         ).then(function (r) {
           if (r === 'update') {
-            commit(style); lib.updatePublished(style);
+            commit(style); call('update_published_style', style.id);
             IW.toast('Saved and published ' + IW.fmtVersion(style.version));
           } else if (r === 'copy') {
-            var copy = Object.assign(JSON.parse(JSON.stringify(draft)), {
-              id: IW.uid('m'), name: draft.name + ' (copy)', version: 1.00, publishedId: null, publishedVersion: null,
-            });
-            IW.myStyles.push(copy);
+            var copy = call('save_style_copy', draft);
             IW.toast('Saved as an unpublished copy: “' + esc(copy.name) + '”');
             style = copy;
           } else { draft.version = JSON.parse(original).version; return null; }
@@ -653,20 +552,11 @@
         [{ id: 'cancel', label: 'Not yet', cls: 'plain' }, { id: 'ok', label: 'Publish', cls: 'solid' }]
       ).then(function (r) {
         if (r !== 'ok') return;
-        var keepOnSaved = opts.onSaved;
-        opts.onSaved = null;
-        var saved;
-        if (isDirty()) {
-          draft.version = nextVersion();
-          var keep = { id: style.id, publishedId: null, publishedVersion: null };
-          Object.assign(style, JSON.parse(JSON.stringify(draft)), keep);
-          if (opts.isNew && IW.myStyles.indexOf(style) < 0) IW.myStyles.push(style);
-        }
-        saved = style;
-        lib.publish(saved);
-        opts.onSaved = keepOnSaved;
+        if (isDirty()) { draft.version = nextVersion(); commit(style); }
+        // #integrate NEW publish_style (see server.js).
+        call('publish_style', style.id);
         finish();
-        IW.toast('Published “' + esc(saved.name) + '” ' + IW.fmtVersion(saved.version) + ' to Community styles', 'fa-globe');
+        IW.toast('Published “' + esc(style.name) + '” ' + IW.fmtVersion(style.version) + ' to Community styles', 'fa-globe');
       });
     }
 
@@ -689,26 +579,13 @@
   // #help Who can rate: players who have the style in their library and
   //       didn't make it (so they've actually used it). Everyone sees the
   //       averages. Clicking the star you already gave clears your rating.
-  //       Sorting uses a weighted average (see IW.ratingScore) so a style
-  //       with one 5-star vote doesn't outrank one with 300 votes at 4.8.
+  //       Sorting uses a weighted average (ratingScore in server.js) so a
+  //       style with one 5-star vote doesn't outrank one with 300 at 4.8.
+  // #integrate NEW rate_style / can_rate, NEW TABLE style_ratings.
   // ===========================================================================
   IW.ratingAvg = function (c, k) {
     var r = c.ratings && c.ratings[k];
     return r && r.count ? r.sum / r.count : 0;
-  };
-  var PRIOR_VOTES = 10, PRIOR_MEAN = 3.5;
-  IW.ratingScore = function (c, k) {
-    var r = c.ratings && c.ratings[k];
-    if (!r) return 0;
-    return (r.sum + PRIOR_VOTES * PRIOR_MEAN) / (r.count + PRIOR_VOTES);
-  };
-  lib.canRate = function (c) { return !!c && lib.inLibrary(c.id) && !lib.isMine(c); };
-  lib.rate = function (c, k, stars) {
-    var r = c.ratings[k], old = c.myRating[k] || 0;
-    if (old) { r.sum -= old; r.count -= 1; }
-    if (stars === old) stars = 0;            // click the same star again to clear
-    if (stars) { r.sum += stars; r.count += 1; }
-    c.myRating[k] = stars;
   };
   function starsHtml(value, cls) {
     var h = '<span class="stars ' + (cls || '') + '">';
@@ -878,16 +755,14 @@
       '<div class="sub"><b>Add separately</b> keeps your current copy where it is and adds the new version as another imported style.</div>',
       [{ id: 'cancel', label: 'Cancel', cls: 'plain' }, { id: 'sep', label: 'Add separately' }, { id: 'replace', label: 'Replace with ' + IW.fmtVersion(src.version), cls: 'solid' }]
     ).then(function (r) {
+      // #integrate NEW update_library_entry (see server.js).
       if (r === 'replace') {
-        var keepId = imp.id;
-        Object.assign(imp, src, { id: keepId, sourceId: src.id, tags: src.tags.slice(), filters: JSON.parse(JSON.stringify(src.filters || [])) });
+        call('update_library_entry', imp.id, 'replace');
         IW.toast('Updated to ' + IW.fmtVersion(src.version), 'fa-circle-arrow-up');
         return imp;
       }
       if (r === 'sep') {
-        imp.superseded = true;   // the old copy no longer shows the arrow
-        var added = Object.assign({}, src, { id: IW.uid('i-'), sourceId: src.id, tags: src.tags.slice(), filters: JSON.parse(JSON.stringify(src.filters || [])) });
-        IW.imported.splice(IW.imported.indexOf(imp) + 1, 0, added);
+        var added = call('update_library_entry', imp.id, 'separate');
         IW.toast('Added ' + IW.fmtVersion(src.version) + ' alongside your ' + IW.fmtVersion(imp.version), 'fa-circle-arrow-up');
         return added;
       }

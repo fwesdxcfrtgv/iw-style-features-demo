@@ -11,7 +11,7 @@
    • Sort options (agreed): Trending (default), Newest, Most liked, Most added,
      Updated recently, Liked (only styles you've liked), and NEW:
      Consistency Rating, Quality Rating, Aesthetic Rating (star ratings; see
-     IW.ratingScore in style-editor.js). With a rating sort on, each card
+     ratingScore in server.js). With a rating sort on, each card
      shows that rating.
    • Search looks at names, all four prompts, and author names.
    • "Hide edited styles" hides styles customised from someone else's style.
@@ -34,11 +34,19 @@
    • "Trending" is a stored number per style. On the site it would be
      something like likes + adds over the last 7 days, decayed by age.
    • All counts are invented and change only in memory.
+
+   #integrate NEW full-page forms CommunityStylesPage and
+   ManageCommunityStyles, built from the EXISTING WorldBrowser.Worlds
+   (search box, sort dropdown + help line, TagFilterPanel, pager) and
+   WorldBrowser.ManageCommunityWorlds (+ WorldStats for the Stats popup).
+   NEW scheduled task: recompute community_styles.trending_score (likes +
+   adds over the last 7 days, decayed by age), as trending_score is kept
+   for worlds.
 ============================================================================= */
 
 (function (IW) {
   'use strict';
-  var esc = function (s) { return IW.esc(s == null ? '' : s); };
+  var esc = IW.esc;
   var lib = IW.lib;
 
   var SORTS = [
@@ -103,32 +111,8 @@
     return list.slice((view.page - 1) * view.perPage, view.page * view.perPage);
   };
 
-  function results() {
-    var q = view.search.trim().toLowerCase();
-    var list = IW.community.filter(function (s) {
-      if (view.model !== 'all' && s.model !== view.model) return false;
-      if (view.hideEdited && s.basedOn) return false;
-      if (view.sort === 'liked-mine' && !s.liked) return false;
-      for (var i = 0; i < view.tags.length; i++) if (s.tags.indexOf(view.tags[i]) < 0) return false;
-      if (q) {
-        var hay = [s.name, s.author, s.charStart, s.charEnd, s.sceneStart, s.sceneEnd].join(' ').toLowerCase();
-        if (hay.indexOf(q) < 0) return false;
-      }
-      return true;
-    });
-    var key = {
-      'trending': function (s) { return s.trending; },
-      'newest': function (s) { return s.publishedAt; },
-      'liked-most': function (s) { return s.likes; },
-      'added-most': function (s) { return s.adds; },
-      'updated': function (s) { return s.updatedAt; },
-      'liked-mine': function (s) { return s.likes; },
-      'r-consistency': function (s) { return IW.ratingScore(s, 'consistency'); },
-      'r-quality': function (s) { return IW.ratingScore(s, 'quality'); },
-      'r-aesthetic': function (s) { return IW.ratingScore(s, 'aesthetic'); },
-    }[view.sort];
-    return list.sort(function (a, b) { return key(b) - key(a); });
-  }
+  // #integrate NEW CommunityStyle search (see server.js search_community_styles).
+  function results() { return IW.server.call('search_community_styles', view); }
 
   // #help Also used by the profile page (IW.styleCard / IW.wireStyleCard).
   // ratingKey: when set, the card shows that star rating (rating sorts).
@@ -260,7 +244,6 @@
     };
     IW.$('.tags-toggle', root).onclick = function () { view.tagsOpen = !view.tagsOpen; drawTags(); };
     IW.$('.open-picker', root).onclick = function () { IW.openPicker({ mode: 'apply' }); };
-    IW.refreshCommunity = draw;
     IW.pages['/styles'].refresh = draw;
     drawTags();
     draw();
@@ -270,13 +253,10 @@
   // Manage your community styles
   // #help Mirrors "Manage your community worlds". Each published style has:
   //       Update (opens the editor), Edit Tags, Share, Delete, Stats.
+  // #integrate NEW my_published_styles / own_style_for_listing (server.js).
   // ---------------------------------------------------------------------------
-  function myListings() {
-    return IW.community.filter(lib.isMine).sort(function (a, b) { return b.updatedAt - a.updatedAt; });
-  }
-  function ownFor(listing) {
-    return IW.myStyles.find(function (s) { return s.publishedId === listing.id; });
-  }
+  function myListings() { return IW.server.call('my_published_styles'); }
+  function ownFor(listing) { return IW.server.call('own_style_for_listing', listing.id); }
 
   IW.pages['/my-styles'] = {
     render: function (root) {
@@ -299,12 +279,13 @@
             IW.openEditor(own, { onSaved: draw });
           };
           IW.$('.m-tags', el).onclick = function () { editTags(l, draw); };
-          IW.$('.m-share', el).onclick = function () { IW.toast('Share link copied (demo)', 'fa-link'); };
+          // #integrate EXISTING style share link (ImageStyle.start_share).
+          IW.$('.m-share', el).onclick = function () { IW.server.call('start_share', l.id); IW.toast('Share link copied (demo)', 'fa-link'); };
           IW.$('.m-stats', el).onclick = function () { openStats(l); };
           IW.$('.m-delete', el).onclick = function () {
             IW.confirm('Delete style', 'Are you sure you wish to delete “' + esc(l.name) + '”? This cannot be un-done.', 'Delete', 'danger').then(function (ok) {
               if (!ok) return;
-              lib.deleteListing(l);
+              IW.server.call('unpublish_style', l.id);   // #integrate NEW unpublish_style
               IW.toast('Deleted “' + esc(l.name) + '” from Community styles');
               draw();
             });
@@ -350,8 +331,7 @@
     IW.$('.cancel', layer.box).onclick = function () { layer.close(); };
     IW.$('.save', layer.box).onclick = function () {
       if (!sel.length) { IW.toast('A published style needs at least one tag', 'fa-triangle-exclamation'); return; }
-      l.tags = sel.slice();
-      var own = ownFor(l); if (own) own.tags = sel.slice();
+      IW.server.call('set_style_tags', l.id, sel);   // #integrate NEW set_style_tags
       layer.close(); IW.toast('Tags saved'); done();
     };
   }
@@ -360,14 +340,12 @@
   // Stats popup (agreed: basic). Totals + a 30-day chart of pictures drawn.
   // #help Every number is derived from the fake counts so it looks consistent.
   //       Real values would come from the site's generation log by style id.
+  // #integrate NEW style_stats (server.js); chart like WorldStats.BasicPlot.
   // ---------------------------------------------------------------------------
   function openStats(l) {
-    var cost = IW.modelById(l.model).cost;
-    var daily = IW.fakeDaily(l.likes + l.adds, 30);
-    var images = IW.styleImages(l);
-    var turns = Math.round(images / 1.27);
-    var players = Math.round(l.adds * 0.85 + l.worldUses * 6);
-    var avg = (images / turns).toFixed(2);
+    var st = IW.server.call('style_stats', l.id);
+    var cost = st.cost, daily = st.daily, images = st.images, players = st.players;
+    var avg = (images / st.turns).toFixed(2);
     function tile(icon, label, value, help) {
       return '<div class="st-tile" title="' + help + '"><div class="st-label"><i class="fa-solid ' + icon + '"></i>' + label + '</div><div class="st-value">' + value + '</div></div>';
     }

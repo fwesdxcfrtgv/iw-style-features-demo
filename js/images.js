@@ -12,6 +12,11 @@
 
    #help On the real site every style already stores its five preview URLs,
          so none of this guessing is needed there — it is demo plumbing.
+
+   #integrate EXISTING ImageStyle.preview_images / card_pictures (a style's
+   preview pictures, by preview subject) and the test-image results of
+   start_test_image. DEMO ONLY: this whole file except the <img> fallback
+   idea. A listing / library entry shows its source style's previews.
 ============================================================================= */
 
 window.IW = window.IW || {};
@@ -34,8 +39,9 @@ window.IW = window.IW || {};
     return h;
   }
 
+  // HTML-escapes text; null / undefined become ''.
   function esc(s) {
-    return String(s).replace(/[&<>"]/g, function (c) {
+    return (s == null ? '' : String(s)).replace(/[&<>"]/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
     });
   }
@@ -63,7 +69,7 @@ window.IW = window.IW || {};
   // The list of URLs to try, best first. The last one always works.
   IW.styleImageCandidates = function (style, sampleId) {
     var list = [];
-    var num = style.num || (style.sourceNum) || null;
+    var num = style.num || null;
     if (IW.CONFIG.userImages && num) {
       var base = 'assets/style-images/' + pad(num) + ' - ' + style.name + ' - ' + sampleId + '.';
       EXTS.forEach(function (e) { list.push(encodeURI(base + e)); });
@@ -117,6 +123,5 @@ window.IW = window.IW || {};
     return IW.placeholder('Sample Image', 'Can’t actually generate', 'in the demo' + (k ? ' · picture ' + k : ''), (style ? style.name : 'x') + (k || ''));
   };
 
-  IW.pad = pad;
   IW.esc = esc;
 })(window.IW);

@@ -4,8 +4,11 @@
    #help WHY A HASH ROUTER
    The demo must open by double-clicking index.html (file://) and also work on
    free static hosting (GitHub Pages). Hash routes (#/styles, #/tester …) work
-   in both with no server. The real site uses Anvil's own routing instead, so
-   none of this file carries over.
+   in both with no server. The real site has no router: every page change is
+   an open_form (TopBar.navigation.open_page), so none of the routing here
+   carries over. #integrate EXISTING TopBar.navigation.open_page for every
+   page below, and add each NEW page to TopBar/page_policy.py
+   (PAGE_LEAVE_POLICY) or tests/unit/test_top_bar_pages.py fails.
 
    Routes:
      #/            Home page mock (Start New Game)
@@ -13,6 +16,9 @@
      #/my-styles   NEW  Manage your community styles
      #/tester      NEW  Style Bulk Tester
      #/user/<name> NEW  A player's public profile (worlds + styles)
+   On the site each becomes a full-page form: CommunityStylesPage,
+   ManageCommunityStyles, StyleBulkTesterPage, ProfilePage (names are
+   suggestions). The home page is the site's existing WorldBrowser.
 ============================================================================= */
 
 window.IW = window.IW || {};
@@ -76,12 +82,15 @@ window.IW = window.IW || {};
   };
   IW.profileHash = function (name) { return '#/user/' + encodeURIComponent(name); };
   // Capture phase, so a link inside a clickable card follows the link
-  // instead of also selecting / opening the card.
+  // instead of also selecting / opening the card. Also serves Report buttons.
   document.addEventListener('click', function (e) {
-    var u = e.target.closest && e.target.closest('[data-user]');
-    var st = e.target.closest && e.target.closest('[data-style]');
-    if (!u && !st) return;
+    if (!e.target.closest) return;
+    var u = e.target.closest('[data-user]');
+    var st = e.target.closest('[data-style]');
+    var rp = e.target.closest('[data-report]');
+    if (!u && !st && !rp) return;
     e.preventDefault(); e.stopPropagation();
+    if (rp) { IW.openReport(rp.getAttribute('data-report')); return; }
     if (u) {
       var h = IW.profileHash(u.getAttribute('data-user'));
       if (location.hash === h) { IW.closeAllModals(); window.scrollTo(0, 0); }
@@ -105,8 +114,10 @@ window.IW = window.IW || {};
       (same ? '' : '<span class="dl-date"><span class="dl-dot">&middot;</span>Updated: ' + IW.fmtDate(updated) + '</span>') +
       '<button class="report-btn" data-report="' + IW.esc(what || 'item') + '" title="Report"><i class="fa-regular fa-flag"></i>Report</button></div>';
   };
-  // #help The report form is a guess at sensible reasons; the site's world
-  //       report dialog should be reused as-is if it exists.
+  // #help The report form is a guess at sensible reasons.
+  // #integrate EXISTING WorldBrowser/Worlds/report_world_dialog.py: reuse it
+  //       for styles (its reasons, limits and wording from
+  //       services.report_flows), sending NEW submit_style_report.
   IW.openReport = function (what) {
     var reasons = ['Sexual content involving minors', 'Copies another player’s work without credit', 'Hateful or harassing content',
       'Misleading name, tags or pictures', 'Spam', 'Something else'];
@@ -118,25 +129,24 @@ window.IW = window.IW || {};
       '<div class="modal-actions"><button class="btn plain cancel">Cancel</button><button class="btn solid send" disabled>Send report</button></div>' });
     $$('input[name=rr]', layer.box).forEach(function (r) { r.onchange = function () { $('.send', layer.box).disabled = false; }; });
     $('.cancel', layer.box).onclick = function () { layer.close(); };
-    $('.send', layer.box).onclick = function () { layer.close(); IW.toast('Report sent (demo only: nothing was sent)', 'fa-flag'); };
+    $('.send', layer.box).onclick = function () {
+      IW.server.call('submit_report', what, +$('input[name=rr]:checked', layer.box).value, $('.report-details', layer.box).value);
+      layer.close(); IW.toast('Report sent (demo only: nothing was sent)', 'fa-flag');
+    };
   };
-  document.addEventListener('click', function (e) {
-    var r = e.target.closest && e.target.closest('[data-report]');
-    if (!r) return;
-    e.preventDefault(); e.stopPropagation();
-    IW.openReport(r.getAttribute('data-report'));
-  }, true);
 
   // ---------------------------------------------------------------------------
-  // Credits (top bar). The Bulk Tester spends them.
+  // Credits (top bar). The Bulk Tester and preview drawing spend them.
+  // #integrate EXISTING TopBar credit display (TopBar.status_sync). The
+  //       server charges; the page only shows the balance it sends back.
   // ---------------------------------------------------------------------------
   IW.renderCredits = function () {
     var el = $('#credit-count');
-    if (el) el.textContent = IW.fmtNum(IW.state.credits);
+    if (el) el.textContent = IW.fmtNum(IW.server.call('get_credits'));
   };
-  IW.spendCredits = function (n) {
-    IW.state.credits -= n;
-    IW.renderCredits();
+  // Show a new balance after a charge, with a brief flash.
+  IW.showCredits = function (balance) {
+    $('#credit-count').textContent = IW.fmtNum(balance);
     var c = $('.credits');
     c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash');
   };
@@ -144,6 +154,8 @@ window.IW = window.IW || {};
   // ---------------------------------------------------------------------------
   // Modal stack. Several layers can be open (picker → editor → confirm).
   // Escape closes only the top one, as on the real site (IS-86).
+  // #integrate EXISTING anvil alert() / Components.house_dialog (ask, tell);
+  //       the site already stacks dialogs this way.
   // ---------------------------------------------------------------------------
   var stack = [];
   IW.openModal = function (opts) {
@@ -259,6 +271,7 @@ window.IW = window.IW || {};
   // Main menu. One NEW item: "Community styles".
   // #help On the site this is TopBar's menu (form:TopBar, #729). The new item
   //       sits below Comic Maker, matching "Menu Button Example.png".
+  // #integrate EXTEND TopBar menu: one new item opening CommunityStylesPage.
   // ---------------------------------------------------------------------------
   function toggleMainMenu(force) {
     var mm = $('.main-menu');
@@ -278,6 +291,9 @@ window.IW = window.IW || {};
       });
     });
     // NEW: the account icon opens your own public profile.
+    // #integrate EXTEND TopBar._fill_profile_menu: the site's avatar already
+    //       opens a profile menu; add a "Your public profile" item to it
+    //       (not for guests, who have no author name).
     $('.account').addEventListener('click', function () { location.hash = IW.profileHash(IW.ME.name); });
     $('.credits').addEventListener('click', function () { IW.demoOnly('Buying credits'); });
 

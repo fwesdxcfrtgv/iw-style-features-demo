@@ -11,6 +11,9 @@
    the example worlds, so author names can be clicked from the home page
    too. Clicking a name opens that player's profile (js/profile.js) instead
    of filtering the list, which is what the live site does today.
+
+   #integrate EXISTING WorldBrowser page. Nothing to build here except the
+   author links (see profile.js) and the menu item (app.js).
 ============================================================================= */
 
 (function (IW) {
@@ -55,7 +58,7 @@
         '<div class="home-cw"></div>' +
         '</div>';
       function drawCw() {
-        var top = IW.worlds.slice().sort(function (a, b) { return b.turns - a.turns; }).slice(0, 5);
+        var top = IW.server.call('top_community_worlds', 5);   // #integrate EXISTING CommunityWorld view
         var host = IW.$('.home-cw', root);
         host.innerHTML = top.map(function (w) { return IW.worldRow(w); }).join('');
         IW.$$('.pw-row', host).forEach(function (el) { IW.wireWorldRow(el, drawCw); });

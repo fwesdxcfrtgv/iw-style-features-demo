@@ -60,7 +60,7 @@ a { color: var(--primary); text-decoration: none; cursor: pointer; }
 a:hover { text-decoration: underline; }
 button { font-family: inherit; }
 
-h1, h2, h3, .hfont { font-family: var(--header-font); font-weight: normal; color: var(--primary); }
+h1, h2, h3 { font-family: var(--header-font); font-weight: normal; color: var(--primary); }
 
 /* ── Top bar ─────────────────────────────────────────────────────────────── */
 .topbar {
@@ -118,7 +118,6 @@ h1, h2, h3, .hfont { font-family: var(--header-font); font-weight: normal; color
 .section-h { display: flex; align-items: center; gap: 14px; font-family: var(--header-font); font-size: 26px; color: var(--primary); margin: 40px 0 16px; cursor: pointer; user-select: none; }
 .section-h i { font-size: 20px; }
 .muted { color: var(--helper); }
-.lead-text { color: var(--body); }
 .gold-italic { color: var(--special); font-style: italic; }
 
 /* Gold outline buttons — "Create your own adventure", "Play …". */

@@ -89,7 +89,6 @@
 .editor-scroll { flex: 1 1 auto; min-height: 160px; overflow-y: auto; padding-right: 8px; }
 .modal.picker { display: flex; flex-direction: column; max-height: calc(100vh - 68px); }
 .modal.picker .style-list-well { flex: 1 1 auto; max-height: none; min-height: 200px; }
-.attrib-strip { padding: 8px 12px; margin-bottom: 14px; border-radius: 8px; background: var(--well); border: 1px solid var(--well-edge); }
 .ed-row-2 { display: grid; grid-template-columns: 1fr 150px; gap: 14px; }
 .ver-field { display: flex; align-items: center; background: var(--field); border: 1px solid var(--field-edge); border-radius: 4px; }
 .ver-field span { padding: 0 2px 0 12px; color: var(--helper); font-size: 16px; }
@@ -157,7 +156,6 @@ span.stat { cursor: help; }
 .tags-toggle { color: var(--primary); cursor: pointer; font-size: 16px; user-select: none; width: max-content; }
 .tags-toggle i { width: 12px; }
 .tag-filter-box { padding: 10px 0 0; }
-.cs-count { margin: 26px 0 10px; text-align: right; color: var(--helper); font-size: 14px; }
 .cs-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .cs-card {
   padding: 8px; border-radius: 12px; border: 1px solid rgba(147, 143, 153, 0.2);
