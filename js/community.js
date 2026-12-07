@@ -9,8 +9,8 @@
      feels native. The results are a grid of style cards rather than world
      rows, because a style is judged by its picture.
    • Sort options (agreed): Trending (default), Newest, Most liked, Most added,
-     Updated recently, Liked (only styles you've liked), and NEW: Most
-     consistent, Highest quality, Best aesthetic (star ratings; see
+     Updated recently, Liked (only styles you've liked), and NEW:
+     Consistency Rating, Quality Rating, Aesthetic Rating (star ratings; see
      IW.ratingScore in style-editor.js). With a rating sort on, each card
      shows that rating.
    • Search looks at names, all four prompts, and author names.
@@ -50,9 +50,9 @@
     { id: 'liked-mine', label: 'Liked', help: 'Only the styles you’ve liked.' },
     // NEW: star-rating sorts. Ranked by a weighted average, so a handful of
     // votes can't beat a style rated well by hundreds of players.
-    { id: 'r-consistency', label: 'Most consistent', help: 'Highest Consistency rating from players who use the style.', rating: 'consistency' },
-    { id: 'r-quality', label: 'Highest quality', help: 'Highest Quality rating from players who use the style.', rating: 'quality' },
-    { id: 'r-aesthetic', label: 'Best aesthetic', help: 'Highest Aesthetic rating from players who use the style.', rating: 'aesthetic' },
+    { id: 'r-consistency', label: 'Consistency Rating', help: 'Highest Consistency rating from players who use the style.', rating: 'consistency' },
+    { id: 'r-quality', label: 'Quality Rating', help: 'Highest Quality rating from players who use the style.', rating: 'quality' },
+    { id: 'r-aesthetic', label: 'Aesthetic Rating', help: 'Highest Aesthetic rating from players who use the style.', rating: 'aesthetic' },
   ];
 
   var view = { search: '', sort: 'trending', model: 'all', tags: [], hideEdited: false, sample: 'Knight', tagsOpen: false, page: 1, perPage: 20 };
