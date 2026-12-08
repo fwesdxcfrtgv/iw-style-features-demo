@@ -428,7 +428,7 @@ The demo had to pick something for each of these:
 | Should the picker's model chips filter **Your styles** and **Imported styles** too? | Yes, one row filters every group. The live picker deliberately doesn't filter your own styles (IS-18: a library that empties itself reads as data loss), so this needs deciding |
 | Model chips | Every model is a chip. The live picker shows Manticore and Wyvern as chips, with the rest under "Niche models ▾"; follow the live picker |
 | Community Styles page sizes | 20 / 40 / 60 / 80 / 100. The world browser offers 10 / 20 / 50 |
-| Should style authors earn bonus credits when players use their published style, as world creators do? | Not in the demo; suggested. Worlds pay 3% of everything a referred new player spends (forever), 5% of what's spent on a world reached through its link, and 5% of all credits spent on the creator's own worlds (from the Share dialog). A style equivalent: 5% of picture credits spent with a published style |
+| Should style authors earn bonus credits when players use their published style, as world creators do? | **No.** Picture generation runs at or near cost, so there's no margin to share; a good style takes hours where a good world takes weeks; and worlds are what bring players in, while styles refine the experience. Authors are rewarded with visibility instead: likes, adds, ratings, worlds using the style, and their profile. (For reference, worlds pay 3% of a referred new player's spending, 5% via a world's link, and 5% on the creator's own worlds.) |
 | Default Bulk Tester prompts | A placeholder. The official wiki's four standard style-test prompts (man in a coffee shop, woman in armour, living room, landscape) would be a natural default |
 
 ---
