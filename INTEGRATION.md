@@ -254,6 +254,14 @@ Seen on the live site: "Add community world" calls `startPublishToCommunityTask(
 | Share link (`getShareLinkForCommunityWorld(reference_code)`) adds **the latest version** to the follower's library | Same for a published style's link (private style share links copy instead) |
 | Anonymous author name on first publish ("Spirited Opal Leopard") | Same; style and world authors share one author name |
 
+**Live results that change the style design:**
+- **Worlds never tell copy holders about updates.** Copies (by Make copy or share link) stay on the version they took, with no hint and no notification. The Imported-style "update available" notice and *Update Style* choice ([7](#7-notifications)) are therefore new behaviour, not a reuse; build them in full.
+- **Updating a world picks the source from a title-matched dropdown** that also lists the author's own copies (told apart only by version and date), so the wrong one is easy to push. Bind *Update published style* to `image_style.published_listing` instead, so there's nothing to choose.
+- **Tags save instantly** (`CommunityWorld.set_tags(row, slugs)`): no moderation, no declaration, no version change. Do the same for `set_style_tags`.
+- **Author names are shared and live:** `saveAuthorName` renames the author on every existing listing. Styles should use the same `user_data.author_name`.
+- **Record how a style was reached**, as worlds do in `source.route` (`copy`, `link`, `search`); it feeds "found via" stats. For styles: picker, browse page, share link, profile.
+- **Curation columns:** `community_worlds` also has `quality_score`, `trending_score_override`, `trending_random_boost`, `was_on_front_page_yesterday` and `is_flagged`; give `community_styles` the same so moderators can curate.
+
 The Manage page's **Stats** call is `get_creator_stats_for_uuid(uuid, include_owner_plays)`; with fewer than 5 unique players it shows "This world has 0 of 5 unique players so far. Once a 5th player starts it, you'll see its stats here."
 
 ---
