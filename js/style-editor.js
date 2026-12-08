@@ -569,7 +569,7 @@
           // #integrate EXISTING ImageStyle.start_draft_preview (see server.js).
           IW.showCredits(call('start_draft_preview', draft.model).credits);
           IW.toast('Previews generated (' + cost + ' credits). <span class="muted">Demo: existing sample pictures are reused.</span>', 'fa-image');
-          render();
+          keepScroll(render);   // stay at the previews, not the top
         }, 1400);
       });
 
