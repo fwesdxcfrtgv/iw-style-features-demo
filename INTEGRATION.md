@@ -43,7 +43,7 @@ Each item links to its detail below.
 - [ ] New table `community_styles` ([2.1](#21-new-table-community_styles))
 - [ ] New table `style_library` ([2.2](#22-new-table-style_library))
 - [ ] New table `style_likes` ([2.3](#23-new-tables-style_likes-and-style_ratings))
-- [ ] New table `style_ratings`, or reuse the style-judging votes ([2.3](#23-new-tables-style_likes-and-style_ratings))
+- [ ] New table `style_ratings` ([2.3](#23-new-tables-style_likes-and-style_ratings))
 - [ ] New columns on `image_style`: `version`, `tags`, `based_on`, `published_listing` ([2.4](#24-new-columns-on-existing-tables))
 - [ ] New columns on `user_data`: `world_showcase`, `style_showcase` ([2.4](#24-new-columns-on-existing-tables))
 - [ ] Style tags: a `kind` on the `tags` table, or a fixed list ([2.5](#25-style-tags))
@@ -199,7 +199,7 @@ The demo function in [js/server.js](js/server.js) with the same name shows exact
 - `ImageStyle.start_draft_preview`, which draws and charges for editor previews.
 - `ImageStyle.start_share` / `style_share_dialogs.share_style`. Style share links already exist, and they already give the receiver "an independent copy" that later changes don't touch: the same model as Imported styles. **Publishing is a public version of a share link**, so the `images.style_sharing` pipeline (`start_style_share`, `shared_style_detail`, `add_shared_style`) is the natural base for `publish_style` and `add_style_to_library`.
 - `ImageStyle.add_shared_style`, whose copying code `add_style_to_library` can share.
-- **The style-judging system** (`/judge-styles`, `judge_styles_start` / `judge_styles_answer`, server `style_judging` and `style_competition`). It already asks players for 1–5 stars, **consistency** judgements and pairwise preferences, and allows one vote per account. Build the Ratings feature on it (its vote storage and one-vote rules) rather than as a separate system. Seen live: the page is blind ("you won't see who made which style") and has five question kinds: `single` and `set` (1–5 stars for one picture or a set of three), `consistency` (four pictures: "How consistent is the art style across these pictures?"), and `pair` / `pair_set` (which of two styles, on one scene or two). The demo's in-library star ratings can be the visible side, while published styles also enter the blind judging pool for an unbiased score.
+- **Not the style-judging page.** `/judge-styles` is a one-off competition, run only when a new image model is added and needs default styles. It is blind and judges single pictures, which suits picking defaults but not rating styles: the ratings we use (how good, how consistent, how well it fits a world) can only be given honestly after using the style in a game. Ratings therefore come from players who have the style in their library, in the new `style_ratings` table.
 - `CommunityWorld` favourites, for the heart on world rows.
 - `submit_world_report` and `services.report_flows`, as the pattern for style reports.
 
@@ -255,8 +255,9 @@ Seen on the live site: "Add community world" calls `startPublishToCommunityTask(
 | Anonymous author name on first publish ("Spirited Opal Leopard") | Same; style and world authors share one author name |
 
 **Live results that change the style design:**
-- **Worlds never tell copy holders about updates.** Copies (by Make copy or share link) stay on the version they took, with no hint and no notification. The Imported-style "update available" notice and *Update Style* choice ([7](#7-notifications)) are therefore new behaviour, not a reuse; build them in full.
+- **Worlds never tell copy holders about updates.** Copies (by Make copy or share link) stay on the version they took, with no hint and no notification. The Imported-style "update available" notice and *Update Style* choice ([7](#7-notifications)) are therefore new behaviour, not a reuse; build them in full. **The same logic would suit worlds:** an icon on a copied world when its source has a newer published version, and clicking it offers the update as a replacement or as a separate copy.
 - **Updating a world picks the source from a title-matched dropdown** that also lists the author's own copies (told apart only by version and date), so the wrong one is easy to push. Bind *Update published style* to `image_style.published_listing` instead, so there's nothing to choose.
+- **Test pictures: one generation per version.** In the live style editor, changing anything that affects generation (prompt, filters, model; not the name) shows an OUT OF DATE badge and enables Regenerate; reverting the change removes the badge and disables it again. Regenerate can't be pressed twice on the same version, so authors can't reroll until the samples look good: a consistent prompt is the only way to good samples. Published styles should show these same samples.
 - **Tags save instantly** (`CommunityWorld.set_tags(row, slugs)`): no moderation, no declaration, no version change. Do the same for `set_style_tags`.
 - **Author names are shared and live:** `saveAuthorName` renames the author on every existing listing. Styles should use the same `user_data.author_name`.
 - **Record how a style was reached**, as worlds do in `source.route` (`copy`, `link`, `search`); it feeds "found via" stats. For styles: picker, browse page, share link, profile.
@@ -445,7 +446,7 @@ The demo had to pick something for each of these:
 | Model chips | Every model is a chip. The live picker shows Manticore and Wyvern as chips, with the rest under "Niche models ▾"; follow the live picker |
 | Community Styles page sizes | 20 / 40 / 60 / 80 / 100. The world browser offers 10 / 20 / 50 |
 | Should style authors earn bonus credits when players use their published style, as world creators do? | **No.** Picture generation runs at or near cost, so there's no margin to share; a good style takes hours where a good world takes weeks; and worlds are what bring players in, while styles refine the experience. Authors are rewarded with visibility instead: likes, adds, ratings, worlds using the style, and their profile. (For reference, worlds pay 3% of a referred new player's spending, 5% via a world's link, and 5% on the creator's own worlds.) |
-| Default Bulk Tester prompts | A placeholder. The official wiki's four standard style-test prompts (man in a coffee shop, woman in armour, living room, landscape) would be a natural default |
+| Default Bulk Tester prompts | A placeholder. The official wiki's four standard style-test prompts (man in a coffee shop, woman in armour, living room, landscape) would be a natural default. They are only the starting prompts and stay fully editable |
 
 ---
 
