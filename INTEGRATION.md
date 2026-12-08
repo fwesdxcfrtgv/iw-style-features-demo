@@ -2,6 +2,8 @@
 
 **For:** the Infinite Worlds team.
 **Demo:** https://fwesdxcfrtgv.github.io/iw-style-features-demo/ (source: this repository).
+**Anvil version:** https://active-likable-nobody.anvil.app is the same demo built in Anvil. Its pages are client Python, and its server module (`demo_server.py`) has one `@anvil.server.callable` per function named in this guide, running against invented data.
+**Feature list:** [FEATURES.md](FEATURES.md).
 **Status:** a proposal with a working mock-up and a specification. Nothing here has been run inside the real app.
 
 ## How to read this

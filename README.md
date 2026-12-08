@@ -7,6 +7,9 @@ A clickable mock-up of two proposed features for infiniteworlds.app:
 
 This is **not** the real feature. It runs entirely in the browser using invented data, and nothing is saved. Reloading the page resets everything.
 
+- **[FEATURES.md](FEATURES.md):** the full list of what the demo adds that the site doesn't have. Start here if you're trying the demo.
+- **Anvil version:** https://active-likable-nobody.anvil.app is the same demo rebuilt in Anvil, the framework the site uses. The pages are Python running in the browser, and the server functions are real Python on Anvil's servers. This static version stays up as a backup, and it answers clicks instantly.
+
 ## Opening it
 
 - **Locally:** double-click `index.html`. You need an internet connection for the fonts, the icons and the site's background texture.
@@ -36,7 +39,7 @@ New UI carries a gold **NEW** badge so reviewers can spot it. The badge is for t
 | Layout and behaviour of the Image Style picker, preview and editor | All styles, authors, likes, adds, world counts and stats (`js/data.js`) |
 | Colours, fonts and card styling (from the site's theme CSS) | Generating pictures. Previews and Tester results reuse existing images or show a placeholder card |
 | 23 official style thumbnails, the logo and example-world pictures | Credits. The counter goes down, but nothing is charged |
-| Model names, prompt field names, per-model credit costs | Share links (shows a "copied" toast only) |
+| Model names, prompt field names, per-model credit costs | Share links (they only work inside the demo) |
 
 Anything on the site that isn't part of this feature (Play, Load game, Settings…) shows a *"not part of this demo"* note when clicked.
 
@@ -52,7 +55,7 @@ Anything on the site that isn't part of this feature (Play, Load game, Settings�
 
 The demo is built the way the site is. Infinite Worlds is an Anvil app where pages never touch data directly: every read and write is a server call. Here, the pages likewise never touch the data (`js/data.js`). They call `IW.server.call('<name>', …)`, the demo's copy of `anvil.server.call`. So each function in `js/server.js` is one server method the site needs, under the name of the site's existing method where there is one (`picker_payload`, `save_style`, `duplicate_style`, `delete_style`, `start_share`, `start_draft_preview`…).
 
-The demo itself stays plain HTML/JavaScript, because GitHub Pages can only host static files and Anvil apps need Anvil's servers. The site's language appears in `anvil/`: a shared rules module, a server module and tests, all in Python.
+This version stays plain HTML/JavaScript, because GitHub Pages can only host static files and Anvil apps need Anvil's servers. The site's language appears in `anvil/`: a shared rules module, a server module and tests, all in Python. The **Anvil version** (link above) goes further: its server functions, under the same names as `js/server.js`, run for real on Anvil.
 
 Two comment tags:
 
