@@ -177,8 +177,32 @@ window.IW = window.IW || {};
     if (!r) return 0;
     return (r.sum + PRIOR_VOTES * PRIOR_MEAN) / (r.count + PRIOR_VOTES);
   }
+  // NEW sorts copied from the world browser's feeds (TOP, NEW_AND_RISING,
+  // For You, Random). DEMO ONLY: the formulas are stand-ins.
+  //   Most engaging: pictures drawn per player who has it (how much it gets
+  //     used once added), damped for tiny counts.
+  //   New & Rising: published in the last 60 days, by trending.
+  //   For You: shares tags with styles you've liked or added.
+  //   Random: shuffled once per visit (randomSeed changes on each page load).
+  function engagement(s) { return (s.worldUses * 40 + s.adds * 3) / (s.adds + 400); }
+  function forYouScore(s) {
+    var mineTags = {};
+    db.communityStyles.forEach(function (c) { if (c.liked) c.tags.forEach(function (t) { mineTags[t] = 1; }); });
+    db.library.forEach(function (c) { (c.tags || []).forEach(function (t) { mineTags[t] = 1; }); });
+    return s.tags.filter(function (t) { return mineTags[t]; }).length * 100 + s.trending;
+  }
+  var randomSeed = Math.floor(Math.random() * 1e9);
+  function randomKey(s) {
+    var h = randomSeed;
+    for (var i = 0; i < s.id.length; i++) h = (h * 31 + s.id.charCodeAt(i)) % 1000003;
+    return h;
+  }
   var SORT_KEYS = {
     'trending': function (s) { return s.trending; },       // trending_score
+    'engaging': engagement,                                // NEW quality/engagement score
+    'new-rising': function (s) { return s.trending; },     // filtered to new ones below
+    'for-you': forYouScore,
+    'random': randomKey,
     'newest': function (s) { return s.publishedAt; },      // created_at
     'liked-most': function (s) { return s.likes; },        // like_count
     'added-most': function (s) { return s.adds; },         // add_count
@@ -194,6 +218,7 @@ window.IW = window.IW || {};
       if (view.model !== 'all' && s.model !== view.model) return false;
       if (view.hideEdited && s.basedOn) return false;
       if (view.sort === 'liked-mine' && !s.liked) return false;
+      if (view.sort === 'new-rising' && s.publishedAt < Date.UTC(2026, 11, 5) - 60 * 864e5) return false;   // demo 'today' is 5 Dec 2026
       for (var i = 0; i < view.tags.length; i++) if (s.tags.indexOf(view.tags[i]) < 0) return false;
       if (q) {
         var hay = [s.name, s.author, s.charStart, s.charEnd, s.sceneStart, s.sceneEnd].join(' ').toLowerCase();
@@ -220,17 +245,23 @@ window.IW = window.IW || {};
   };
 
   // Add a community style to "Imported styles" as a frozen snapshot.
-  // #integrate NEW add_style_to_library(listing_uuid): a style_library row
-  //       holding the listing's definition as it is now; add_count += 1.
+  // route: how the player found it ('browse' | 'picker' | 'link' | 'profile').
+  // #integrate NEW add_style_to_library(listing_uuid, route): a style_library
+  //       row holding the listing's definition as it is now, plus `route`
+  //       (worlds record the same in source.route: copy | link | search; it
+  //       feeds "Found via" in Stats); add_count += 1.
   //       EXISTING ImageStyle.add_shared_style(code) does the same for a style
   //       shared by link — reuse its copying code.
-  fns.add_style_to_library = function (cid) {
+  fns.add_style_to_library = function (cid, route) {
     var c = listing(cid);
     var snap = Object.assign({}, c, {
-      id: IW.uid('i-'), sourceId: c.id, tags: c.tags.slice(), filters: clone(c.filters || []),
+      id: IW.uid('i-'), sourceId: c.id, tags: c.tags.slice(), filters: clone(c.filters || []), route: route || 'browse',
     });
     db.library.push(snap);
     c.adds += 1;
+    c.players = (c.players || 0) + 1;
+    c.foundVia = c.foundVia || {};
+    c.foundVia[snap.route] = (c.foundVia[snap.route] || 0) + 1;
     return snap;
   };
   // #integrate NEW remove_style_from_library(entry_uuid); add_count -= 1
@@ -299,7 +330,8 @@ window.IW = window.IW || {};
       basedOn = isMine(src) ? (src.basedOn || null) : { id: src.id, name: src.name, author: src.author };
     }
     var copy = Object.assign({}, s, {
-      id: IW.uid('m'), name: s.name + (k === 'own' ? ' (copy)' : ''), author: IW.ME.name, authorId: IW.ME.id,
+      // Live rule: every Customize / Duplicate is named "<name> (copy)".
+      id: IW.uid('m'), name: s.name + ' (copy)', author: IW.ME.name, authorId: IW.ME.id,
       version: 1.00, tags: (s.tags || []).slice(), filters: clone(s.filters || []),
       basedOn: basedOn, publishedId: null, publishedVersion: null, previewsReady: true,
       standard: false, sourceId: undefined, liked: false,
@@ -345,10 +377,33 @@ window.IW = window.IW || {};
     return { credits: db.account.credits };
   };
 
-  // Share link for a style.
+  // Share link for a style. Two kinds, as on the site:
+  //   private style -> the EXISTING share link: the receiver gets an
+  //                    independent copy, frozen at today's version;
+  //   published     -> the listing's link: always the LATEST version
+  //                    (like getShareLinkForCommunityWorld for worlds).
   // #integrate EXISTING ImageStyle.start_share() + services.style_share_dialogs
-  //       .share_style() — style sharing by link already exists on the site.
-  fns.start_share = function () { return { status: 'ready' }; };
+  //       .share_style() for private styles. NEW share_link_for_listing
+  //       (listing.reference_code) for published ones.
+  var shareCodes = {};
+  fns.start_share = function (id) {
+    var s = fns.get_style(id);
+    var cid = s && (s.publishedId || (kindOf(s) === 'community' ? s.id : null));
+    var code = Object.keys(shareCodes).find(function (k) { return shareCodes[k] === (cid || id); });
+    if (!code) { code = Math.random().toString(36).slice(2, 8); shareCodes[code] = cid || id; }
+    return { code: code, url: 'https://infiniteworlds.app/shared/' + code, published: !!cid, name: s ? s.name : '' };
+  };
+  // What a share link points at now. null = gone (deleted or unpublished).
+  // #integrate EXTEND the /shared/<code> route: today a dead world link just
+  //       loads the page with no message (capture 07). Return a reason so
+  //       the page can say "This style is no longer published".
+  fns.resolve_share = function (code) {
+    var target = shareCodes[code];
+    if (!target) return { status: 'unknown' };
+    var s = listing(target) || byId(db.myStyles, target);
+    if (!s) return { status: 'gone', held: copies(target).length > 0 };
+    return { status: 'ok', style: s };
+  };
 
   // ===========================================================================
   // PUBLISHING
@@ -367,11 +422,31 @@ window.IW = window.IW || {};
   //       drawn), run the same checks worlds get before publishing
   //       (CommunityWorld.validate_for_publishing: moderation / account
   //       gates), then add a community_styles row copied from the style.
+  // #help Same order as world publishing (capture 07): sharing block, email,
+  //       declaration, usage bar, 24-hour cooldown, owner, duplicates. The
+  //       demo account passes every gate; check_publish_gates shows the shape.
+  IW.DECLARATION_VERSION = 'v1';
+  fns.check_publish_gates = function (ownId, declarationVersion) {
+    var own = byId(db.myStyles, ownId);
+    var gates = [
+      { id: 'sharing_block', ok: true, msg: 'Your account can’t share content right now.' },
+      { id: 'email', ok: true, msg: 'Add an email address to your account to publish.' },
+      { id: 'declaration', ok: declarationVersion === IW.DECLARATION_VERSION, msg: 'Please tick the declaration.' },
+      { id: 'cooldown', ok: true, msg: 'You can publish one new style every 24 hours.' },
+      { id: 'owner', ok: !!own, msg: 'You can only publish your own styles.' },
+      { id: 'duplicate', ok: !db.communityStyles.some(function (c) { return c.authorId !== IW.ME.id && c.charStart === own.charStart && c.charEnd === own.charEnd; }),
+        msg: 'This style is too similar to one that’s already published.' },
+    ];
+    var failed = gates.find(function (g) { return !g.ok; });
+    return failed ? { ok: false, gate: failed.id, message: failed.msg } : { ok: true };
+  };
   fns.publish_style = function (ownId) {
     var own = byId(db.myStyles, ownId);
-    var row = { id: 'c-' + own.id, likes: 0, adds: 0, worldUses: 0, trending: 100, liked: false, published: true,
+    var row = { id: 'c-' + own.id, likes: 0, adds: 0, worldUses: 0, trending: 100, liked: false, published: true, players: 0, ownUses: 0, foundVia: {},
       author: IW.ME.name, authorId: IW.ME.id, publishedAt: Date.now(), updatedAt: Date.now() };
     copyFields(own, row);
+    row.ratings = {}; row.myRating = {};
+    IW.RATING_CRITERIA.forEach(function (k) { row.ratings[k.id] = { sum: 0, count: 0 }; row.myRating[k.id] = 0; });
     db.communityStyles.push(row);
     own.publishedId = row.id;
     own.publishedVersion = own.version;
@@ -406,6 +481,25 @@ window.IW = window.IW || {};
     var own = fns.own_style_for_listing(cid);
     if (own) own.tags = tags.slice();
   };
+  // The author name shown on everything you publish (worlds and styles).
+  // #integrate EXISTING saveAuthorName(name) / user_data.author_name: one
+  //       name for worlds and styles, unique, and changing it renames the
+  //       author on every existing listing at once (seen live, capture 07).
+  //       An anonymous name ("Spirited Opal Leopard") is made on first publish.
+  fns.save_author_name = function (name) {
+    name = (name || '').trim();
+    if (name.length < 3) return { success: false, message: 'Author names need at least 3 characters.' };
+    var taken = db.communityStyles.concat(db.communityWorlds).some(function (x) { return x.author === name && x.authorId !== IW.ME.id; });
+    if (taken) return { success: false, message: 'That author name is taken.' };
+    var old = IW.ME.name;
+    function fix(x) { if (x.authorId === IW.ME.id) x.author = name; if (x.basedOn && x.basedOn.author === old) x.basedOn.author = name; }
+    db.communityStyles.forEach(fix); db.communityWorlds.forEach(fix); db.myStyles.forEach(fix); db.library.forEach(fix);
+    if (db.profiles[old]) { db.profiles[name] = db.profiles[old]; delete db.profiles[old]; }
+    IW.ME.name = name;
+    return { success: true };
+  };
+  fns.get_author_name = function () { return IW.ME.name; };
+
   // #integrate NEW: the caller's community_styles rows, newest change first.
   fns.my_published_styles = function () {
     return db.communityStyles.filter(isMine).sort(function (a, b) { return b.updatedAt - a.updatedAt; });
@@ -437,16 +531,32 @@ window.IW = window.IW || {};
   function styleImages(l) {
     return fakeDaily(l.likes + l.adds, 30).reduce(function (a, b) { return a + b; }, 0) * 4 + l.adds * 9;
   }
-  fns.style_stats = function (cid) {
+  // #help Privacy threshold, as WorldStats: nothing but the player count is
+  //       shown until 5 different players have drawn with the style; the
+  //       owner can include or leave out their own use.
+  IW.STATS_THRESHOLD = 5;
+  function playersOf(l) {
+    if (l.players === undefined) l.players = Math.round(l.adds * 0.85 + l.worldUses * 6);
+    return l.players;
+  }
+  fns.style_stats = function (cid, includeOwn) {
     var l = listing(cid);
-    var images = styleImages(l);
+    var players = playersOf(l) + (includeOwn ? 1 : 0);
+    if (players < IW.STATS_THRESHOLD) {
+      return { unlocked: false, players: players, threshold: IW.STATS_THRESHOLD };
+    }
+    var images = l.players === 0 ? 0 : styleImages(l) + (includeOwn ? 37 : 0);
     var turns = Math.round(images / 1.27);
+    var fv = l.foundVia && Object.keys(l.foundVia).length ? l.foundVia : {
+      browse: Math.round(l.adds * 0.52), picker: Math.round(l.adds * 0.21), link: Math.round(l.adds * 0.17), profile: Math.round(l.adds * 0.10) };
     return {
+      unlocked: true, threshold: IW.STATS_THRESHOLD,
       daily: fakeDaily(l.likes + l.adds, 30),
       images: images,
       turns: turns,
-      players: Math.round(l.adds * 0.85 + l.worldUses * 6),
+      players: players,
       cost: IW.modelById(l.model).cost,
+      foundVia: fv,
     };
   };
 

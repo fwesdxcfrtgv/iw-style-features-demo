@@ -16,6 +16,7 @@
      #/my-styles   NEW  Manage your community styles
      #/tester      NEW  Style Bulk Tester
      #/user/<name> NEW  A player's public profile (worlds + styles)
+     #/shared/<code>    What a style share link opens (js/share.js)
    On the site each becomes a full-page form: CommunityStylesPage,
    ManageCommunityStyles, StyleBulkTesterPage, ProfilePage (names are
    suggestions). The home page is the site's existing WorldBrowser.
@@ -290,11 +291,20 @@ window.IW = window.IW || {};
         else IW.demoOnly(mi.getAttribute('data-name'));
       });
     });
-    // NEW: the account icon opens your own public profile.
-    // #integrate EXTEND TopBar._fill_profile_menu: the site's avatar already
-    //       opens a profile menu; add a "Your public profile" item to it
-    //       (not for guests, who have no author name).
-    $('.account').addEventListener('click', function () { location.hash = IW.profileHash(IW.ME.name); });
+    // The account icon opens the account menu, as on the site (its menu
+    // shows who's logged in, then Account and Log out). NEW item: "Your
+    // public profile".
+    // #integrate EXTEND TopBar._fill_profile_menu: add the "Your public
+    //       profile" item (not for guests, who have no author name).
+    $('.account').addEventListener('click', function (e) {
+      IW.popMenu(e.currentTarget, [
+        { label: '<span class="pm-who"><b>' + IW.esc(IW.ME.name) + '</b><small>Logged in</small></span>', icon: 'fa-circle-user', cls: 'pm-head' },
+        'sep',
+        { label: 'Account', icon: 'fa-gear', run: function () { IW.demoOnly('Account'); } },
+        { label: 'Your public profile <span class="new-badge">New</span>', icon: 'fa-id-badge', run: function () { location.hash = IW.profileHash(IW.ME.name); } },
+        { label: 'Log out', icon: 'fa-right-from-bracket', run: function () { IW.demoOnly('Log out'); } },
+      ], 'account-menu');
+    });
     $('.credits').addEventListener('click', function () { IW.demoOnly('Buying credits'); });
 
     // #help DEMO ONLY. All demo state lives in memory (js/data.js), so a

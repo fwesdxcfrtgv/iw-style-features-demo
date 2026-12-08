@@ -59,13 +59,20 @@ window.IW = window.IW || {};
   //       the cost. `id` is the table's `name` ('gryphon', 'wyvern', …); the
   //       Flux.1 / SD1.5 ids here are guesses. Don't copy this list: read it.
   // ---------------------------------------------------------------------------
+  // #help `niche` (as on the live picker): Manticore and Wyvern get their
+  //       own chips; every other model sits under a "Niche models" dropdown.
+  //       `label` is the live status label shown next to the model name.
+  //       Live ids are 'flux.1' and four SD1.5 ids (anime, default,
+  //       extrarealistic, dreamshaper); the demo folds SD1.5 into one.
   IW.MODELS = [
     { id: 'manticore', name: 'Manticore', cost: 4 },
-    { id: 'wyvern',    name: 'Wyvern',    cost: 4 },
-    { id: 'gryphon',   name: 'Gryphon',   cost: 8 },
-    { id: 'flux1',     name: 'Flux.1',    cost: 4 },
-    { id: 'sd15',      name: 'SD1.5',     cost: 4 },
+    { id: 'wyvern',    name: 'Wyvern',    cost: 4, label: 'Unreliable' },
+    { id: 'gryphon',   name: 'Gryphon',   cost: 8, niche: true, label: 'Style competition ongoing' },
+    { id: 'flux1',     name: 'Flux.1',    cost: 4, niche: true, label: 'Obsolete' },
+    { id: 'sd15',      name: 'SD1.5',     cost: 4, niche: true, label: 'Obsolete' },
   ];
+  IW.MAIN_MODELS = IW.MODELS.filter(function (m) { return !m.niche; });
+  IW.NICHE_MODELS = IW.MODELS.filter(function (m) { return m.niche; });
   IW.modelById = function (id) {
     return IW.MODELS.find(function (m) { return m.id === id; }) || IW.MODELS[2];
   };
@@ -105,6 +112,7 @@ window.IW = window.IW || {};
     ['Stylistic', '✨'], ['Noir', '🕵️'], ['Retro/Vintage', '📻'], ['Chibi', '🍡'],
     ['Existing IP', '©️'], ['Other', '🔹'],
   ].map(function (t) { return { name: t[0], icon: t[1] }; });
+  IW.MAX_TAGS = 8;   // as world tags: up to 8; the first two are primary / secondary
   IW.tagIcon = function (name) {
     var t = IW.TAGS.find(function (x) { return x.name === name; });
     return t ? t.icon : '🔹';
@@ -370,6 +378,8 @@ window.IW = window.IW || {};
     });
   }
   db.library = [snapshot('c2', 2.04), snapshot('c4', 1.02), snapshot('c5', 1.08)];
+  // NEW: how each copy was found (see add_style_to_library in server.js).
+  db.library[0].route = 'browse'; db.library[1].route = 'link'; db.library[2].route = 'picker';
   // 16-Bit Hero was added at v1.02; the author has since published v1.05.
   db.library[1].charEnd = 'Limited palette, hard pixel edges, no anti-aliasing.';
 
@@ -384,25 +394,34 @@ window.IW = window.IW || {};
     return Object.assign({ id: id, num: null, name: name, model: model, author: 'Infinite Worlds', thumb: thumb,
       version: null, tags: [], separate: true, upscale: false, filters: [], standard: true }, p);
   }
-  db.standardStyles = [
-    std('s1', 'Example photograph 1', 'gryphon', 11, 'realistic photograph'),
-    std('s2', 'Example photograph 2', 'gryphon', 20, 'glamorous realistic photograph'),
-    std('s3', 'Example anime', 'gryphon', 8, 'anime illustration'),
-    std('s4', 'Example painting (cyberpunk)', 'gryphon', 13, 'neon cyberpunk painting'),
-    std('s5', 'Example photograph', 'wyvern', 4, 'realistic photograph'),
-    std('s6', 'Example anime', 'wyvern', 16, 'anime illustration'),
-    std('s7', 'Example photograph', 'manticore', 21, 'realistic photograph'),
-    std('s8', 'Example pixel art', 'manticore', 12, 'pixel art scene'),
-    std('s9', 'Example photograph', 'flux1', 9, 'realistic photograph'),
-    std('s10', 'Example sketch', 'flux1', 1, 'pencil sketch'),
-    std('s11', 'Example painting', 'sd15', 10, 'fantasy oil painting'),
-    std('s12', 'Example watercolor', 'sd15', 18, 'watercolor illustration'),
-  ];
+  // The live site's 62 standard styles, by their real display names (seed
+  // order, from the picker payload). DEMO ONLY: pictures reuse the 23
+  // official thumbnails in turn, and the prompts are invented from the name.
+  var STANDARD_NAMES = {
+    manticore: ['Photorealistic 1 (Default)', 'Photorealistic 2 (Hollywood movie)', 'Photorealistic 3 (Everyone is beautiful)',
+      'Photorealistic 4 (Dramatic)', 'Photorealistic 5 (Candid photo)', 'Anime', 'Pseudorealistic CGI', 'Pulp fantasy', 'Dark fantasy',
+      'Colorful fantasy', 'Comic book', 'Cyberpunk', 'Retro video game', 'Noir drawing', 'Pencil drawing', 'Digital illustration',
+      'Vector art', 'Retro illustration', 'Anime 2', 'Anime 3 (retro)', 'Concept art', 'Pop art poster'],
+    wyvern: ['Anime 1', 'Anime 2', 'Anime 3 (Classic)', 'Comic book', 'CGI', '2.5D illustration', 'Pixel art 1', 'Pixel art 2',
+      'Photorealistic 1 (Cinematic)', 'Photorealistic 2 (Modern noir)', 'Lego', 'Minecraft'],
+    gryphon: ['Example photograph 1', 'Example photograph 2', 'Example anime', 'Example painting (cyberpunk)'],
+    flux1: ['Photorealistic 2', 'Photorealistic 1', 'Classic', 'Anime', 'Illustration 2', 'Illustration', 'Comic artbook', 'Modern comic',
+      'Epic fantasy', 'Retro video game 2', 'Retro video game', 'Classic comic', 'Ink drawing', 'Cartoon', 'Pixar', 'Anime2',
+      'Anime3 (JoJo style)', 'Amigurumi', 'Claymation nightmare', 'Muppets'],
+    sd15: ['Anime', 'Classic', 'Extra realistic', 'Dreamshaper'],
+  };
+  db.standardStyles = [];
+  ['manticore', 'wyvern', 'gryphon', 'flux1', 'sd15'].forEach(function (m) {
+    STANDARD_NAMES[m].forEach(function (name) {
+      var n = db.standardStyles.length;
+      db.standardStyles.push(std('s' + (n + 1), name, m, (n * 7) % 23, name.toLowerCase().replace(/\s*\(.*\)/, '') + ' picture'));
+    });
+  });
 
   // The style the "current adventure" is using (shown as CURRENT STYLE).
   // #integrate EXISTING the game's applied style (picker_payload's
   //       `applied`). The ids here are demo ids, not image_style uuids.
-  db.account.currentStyleId = 's1';
+  db.account.currentStyleId = 's1';   // Photorealistic 1 (Default), Manticore
 
   // ---------------------------------------------------------------------------
   // NEW: COMMUNITY WORLDS, so profile pages have worlds to list.

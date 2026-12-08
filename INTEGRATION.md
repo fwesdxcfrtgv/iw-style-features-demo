@@ -207,9 +207,9 @@ The demo function in [js/server.js](js/server.js) with the same name shows exact
 
 | Call | Who may call | What it does |
 |---|---|---|
-| `search_community_styles(view, page, per_page)` | anyone | Filter by model, tags (all must match), "hide edited", text in name, author or prompts. Sort by trending, newest, likes, adds, updated, your likes, or one of the three rating scores. Paged on the server |
+| `search_community_styles(view, page, per_page)` | anyone | Filter by model, tags (all must match), "hide edited", text in name, author or prompts. Sort by the world browser's feeds (Trending, Most engaging, New & Rising, For You, Newest, Random) or by likes, adds, updated, your likes, or one of the three rating scores. Paged on the server |
 | `toggle_style_like(listing)` | signed in | Like or unlike, keeping `like_count` in step |
-| `add_style_to_library(listing)` | signed in, not the author | Frozen copy; `add_count += 1` |
+| `add_style_to_library(listing, route)` | signed in, not the author | Frozen copy; `add_count += 1`. `route` (browse, picker, link, profile) is stored for "Found via" in Stats, as worlds store `source.route` |
 | `remove_style_from_library(entry)` | owner of the entry | `add_count -= 1` when no copies remain |
 | `update_library_entry(entry, 'replace' or 'separate')` | owner of the entry | Take the author's newer version, replacing this copy or adding it alongside |
 | `rate_style(listing, criterion, stars)` | in library, not the author | Upsert or clear a vote; update the cached sum, count and score |
@@ -218,7 +218,10 @@ The demo function in [js/server.js](js/server.js) with the same name shows exact
 | `unpublish_style(listing)` | owner | Remove the listing. Holders keep their copies, now unlinked |
 | `set_style_tags(listing, tags)` | owner | At least one tag; the version doesn't change |
 | `my_published_styles()` | signed in | For Manage Community Styles |
-| `style_stats(listing)` | owner | Totals plus 30 days per day ([9](#9-stats-and-the-generation-log)) |
+| `style_stats(listing, include_own)` | owner | Locked below 5 unique players (only the count is returned). Then totals, 30 days per day and Found via ([9](#9-stats-and-the-generation-log)) |
+| `check_publish_gates(style, declaration_version)` | owner | The world gates in their live order: sharing block, email, declaration, (usage bar), 24-hour cooldown, owner, near-duplicates. Returns the first failure and its message |
+| `share_link_for_listing(listing)` | anyone | A published style's link: always adds the **latest** version (private style links keep using `start_share`, which copies) |
+| `resolve_share(code)` | anyone | What a link points at now, or `gone` so the page can say "This style is no longer published" (and "your copy still works" to holders) |
 | `get_author_profile(author_name)` | anyone | Public data only: worlds, styles, the two showcases, turns played across their worlds, images drawn with their styles, join date |
 | `set_profile_showcase('worlds' or 'styles', uuids)` | signed in | Own items only, at most 4, order kept |
 | `submit_style_report(listing, type, description)` | signed in | As `submit_world_report` |
@@ -278,9 +281,9 @@ The site has no router: pages change with `open_form`, through `TopBar.navigatio
 The picker opens from `MainForm.showSelectImageModelMenu` and `EditAdventureForm.button_change_image_model_click`. Additions, all fed by the extended `picker_payload`:
 
 1. **Two buttons at the top**, *Community styles* and *Style Bulk Tester*.
-2. **Imported styles group**, between Your styles and Standard styles. Imported styles can be previewed, applied, viewed and customised, but never edited. A green ↑ appears when the author has a newer version. The card menu offers Update style, View details, Customize, and Remove from your styles.
+2. **Imported styles group**, between Your styles and Standard styles. Imported styles can be previewed, applied, viewed and customised, but never edited. A green ↑ appears when the author has a newer version; clicking it asks at once whether to take the new version as a replacement or as a separate copy. The card menu offers Update style, View details, Customize, and Remove from your styles.
 3. **Top community styles group**, last: the 10 trending for the chosen model, with rank, likes and adds. Each can be previewed, applied, added or customised.
-4. **One model-chip row** at the top, with an *All models* chip, filtering every group in the browser as today.
+4. **Two model filters** ("best of both"): Your styles sit in their own box with their own chip row; Imported, Standard and Top community share a second row. Your library never empties because of the general filter (IS-18), but can still be narrowed on purpose. Both rows are the live chips (Manticore, Wyvern, *Niche models ▾*) plus *All models*.
 5. **Your styles** cards show their version, plus a globe when published. The card menu gains *Publish…* or *Manage published*.
 6. **Author names** link to profiles.
 7. **"Select" mode** for the Bulk Tester: the same dialog, but the footer button picks a style for a tester slot.
@@ -290,9 +293,11 @@ The picker opens from `MainForm.showSelectImageModelMenu` and `EditAdventureForm
 **Edit style** (the picker's editor layer) gains:
 
 - a **Version** field. It goes up by 0.01 on each save with changes, unless the player typed a value; a new style saves as 1.00;
-- **Tags**, a multi-select;
+- **Tags**, as the world *Edit tags* dialog: up to 8, "N / 8 tags selected", drag to reorder; the first is the primary tag and the second the secondary;
 - an **"Edited style based on 'X' by Y"** line under "by", where X opens the original and Y opens the profile;
-- a **Publishing** section: the checklist, then *Publish style*, then a confirmation that recommends the Bulk Tester;
+- a **Publishing** section: the checklist (which needs up-to-date previews), then *Publish style*: the world declaration (re-ticked on every update), the gates, a background check ("Checking your style…", with *Close and notify me when ready*), then "Style added successfully";
+- the live **OUT OF DATE** rule, unchanged: anything that changes the pictures (model, prompts, the prompt switch, prompt upscaling, filters; not the name, version or tags) marks the previews OUT OF DATE, and undoing it clears the badge. Regenerate is only enabled while OUT OF DATE, so there's one set of previews per version and authors can't reroll an inconsistent style until the samples look good. *Update published style* is withheld while the previews are OUT OF DATE, since everyone sees them;
+- *Prompt upscaling* only for Gryphon, as live;
 - for a published style, saving asks: **Update published style** or **Save as unpublished copy**.
 
 **View style** (new) is the editor layout read-only, for community, imported and standard styles. It has:
@@ -311,9 +316,9 @@ Each is a full-page form with the top bar.
 | Page | Build it from | Contents |
 |---|---|---|
 | `CommunityStylesPage` | `WorldBrowser.Worlds` (search box, sort dropdown with its help line, `TagFilterPanel`, pager with 20/40/60/80/100 per page) | Style cards: picture of the chosen sample scene with the version, name (model), author link, ♥ likes, + adds, 🌍 worlds, and the Created / Updated / Report line. The 9 sorts. Model chips, "Hide edited styles", sample-scene menu |
-| `ManageCommunityStyles` | `WorldBrowser.ManageCommunityWorlds` | Each published style: Update (opens the editor), Edit Tags, Share, Delete, Stats. The Stats popup is built like `WorldStats` / `BasicPlot`; world stats stay locked until 5 unique players (`world_stats_privacy.PRIVACY_THRESHOLD`) and let the owner leave out their own plays — do the same |
+| `ManageCommunityStyles` | `WorldBrowser.ManageCommunityWorlds` | The author-name box (shared with worlds; saving renames every listing). Each published style: Update (opens the style it was published from), Edit Tags (instant), Share (latest-version link), Delete (then dead links explain themselves), Stats (with Found via). The Stats popup is built like `WorldStats` / `BasicPlot`; world stats stay locked until 5 unique players (`world_stats_privacy.PRIVACY_THRESHOLD`) and let the owner leave out their own plays — do the same |
 | `ProfilePage` | `WorldTemplate` rows and the community style cards | Name, join month, 4 public stats, a Worlds / Styles switch, a showcase of up to 4 (on your own profile: pin, unpin, drag to reorder), all published items with sort and pager |
-| `StyleBulkTesterPage` | New | 1–20 slots (choose a style with the picker in select mode; edit, clear or remove a slot; "+" inserts a slot), 1–5 images per style, the Character? Yes/No prompt fields, total cost, Generate. Results have ‹ › per tile and an enlarged view with Previous / Next image |
+| `StyleBulkTesterPage` | New | A *Start from* menu of the wiki's four standard test subjects (fills the fields; all stay editable). 1–20 slots (choose a style with the picker in select mode; edit, clear or remove a slot; "+" inserts a slot), 1–5 images per style, the Character? Yes/No prompt fields, total cost, Generate. Results have ‹ › per tile and an enlarged view with Previous / Next image |
 
 ### 5.4 Navigation and the top bar
 
@@ -442,11 +447,11 @@ The demo had to pick something for each of these:
 | Trending formula | Placeholder; use the worlds' formula |
 | Report reasons for styles | Placeholder list |
 | Is the Bulk Tester page GUARDED? | Not decided |
-| Should the picker's model chips filter **Your styles** and **Imported styles** too? | Yes, one row filters every group. The live picker deliberately doesn't filter your own styles (IS-18: a library that empties itself reads as data loss), so this needs deciding |
-| Model chips | Every model is a chip. The live picker shows Manticore and Wyvern as chips, with the rest under "Niche models ▾"; follow the live picker |
+| Should the picker's model chips filter **Your styles** and **Imported styles** too? | **Decided:** two filters, one for Your styles and one for every other group, in two visibly separate areas (see [5.1](#51-the-image-style-picker-mainformchangeimagemodelform)) |
+| Model chips | **Done:** as live, Manticore and Wyvern chips plus "Niche models ▾" |
 | Community Styles page sizes | 20 / 40 / 60 / 80 / 100. The world browser offers 10 / 20 / 50 |
 | Should style authors earn bonus credits when players use their published style, as world creators do? | **No.** Picture generation runs at or near cost, so there's no margin to share; a good style takes hours where a good world takes weeks; and worlds are what bring players in, while styles refine the experience. Authors are rewarded with visibility instead: likes, adds, ratings, worlds using the style, and their profile. (For reference, worlds pay 3% of a referred new player's spending, 5% via a world's link, and 5% on the creator's own worlds.) |
-| Default Bulk Tester prompts | A placeholder. The official wiki's four standard style-test prompts (man in a coffee shop, woman in armour, living room, landscape) would be a natural default. They are only the starting prompts and stay fully editable |
+| Default Bulk Tester prompts | **Done:** a *Start from* menu with the wiki's four test subjects (man in a coffee shop, woman in a castle in armour, living room with a TV, hilly landscape). Starting points only; every field stays editable |
 
 ---
 
@@ -481,6 +486,54 @@ The demo had to pick something for each of these:
 
 These are generated from the code, so they are complete as of this version. Regenerate with `grep -rn "#integrate" js`.
 
+- [js/app.js:9](js/app.js:9): EXISTING TopBar.navigation.open_page for every page below, and add each NEW page to TopBar/page_policy.py (PAGE_LEAVE_POLICY) or tests/unit/test_top_bar_pages.py fails.
+- [js/app.js:119](js/app.js:119): EXISTING WorldBrowser/Worlds/report_world_dialog.py: reuse it for styles (its reasons, limits and wording from services.report_flows), sending NEW submit_style_report.
+- [js/app.js:141](js/app.js:141): EXISTING TopBar credit display (TopBar.status_sync). The server charges; the page only shows the balance it sends back.
+- [js/app.js:158](js/app.js:158): EXISTING anvil alert() / Components.house_dialog (ask, tell); the site already stacks dialogs this way.
+- [js/app.js:275](js/app.js:275): EXTEND TopBar menu: one new item opening CommunityStylesPage.
+- [js/app.js:297](js/app.js:297): EXTEND TopBar._fill_profile_menu: add the "Your public profile" item (not for guests, who have no author name).
+- [js/community.js:48](js/community.js:48): NEW full-page forms CommunityStylesPage and ManageCommunityStyles, built from the EXISTING WorldBrowser.Worlds (search box, sort dropdown + help line, TagFilterPanel, pager) and WorldBrowser.ManageCommunityWorlds (+ WorldStats for the Stats popup). NEW scheduled task: recompute community_styles.trending_score (likes + adds over the last 7 days, decayed by age), as trending_score is kept for worlds.
+- [js/community.js:128](js/community.js:128): NEW CommunityStyle search (see server.js search_community_styles).
+- [js/community.js:266](js/community.js:266): NEW my_published_styles / own_style_for_listing (server.js).
+- [js/community.js:281](js/community.js:281): EXISTING saveAuthorName (see server.js save_author_name).
+- [js/community.js:304](js/community.js:304): EXISTING style share link (ImageStyle.start_share).
+- [js/community.js:312](js/community.js:312): NEW unpublish_style
+- [js/community.js:362](js/community.js:362): NEW set_style_tags
+- [js/community.js:371](js/community.js:371): NEW style_stats (server.js); chart like WorldStats.BasicPlot.
+- [js/community.js:381](js/community.js:381): NEW style_stats(listing, include_own), like get_creator_stats_for_uuid.
+- [js/data.js:17](js/data.js:17): NEW TABLE community_styles (published listings)
+- [js/data.js:18](js/data.js:18): EXISTING TABLE image_style, type='user', user=me
+- [js/data.js:19](js/data.js:19): NEW TABLE style_library (what you've added)
+- [js/data.js:20](js/data.js:20): EXISTING TABLE image_style, type='standard'
+- [js/data.js:21](js/data.js:21): EXISTING TABLE community_worlds
+- [js/data.js:22](js/data.js:22): NEW COLUMNS on user_data (showcases)
+- [js/data.js:23](js/data.js:23): EXISTING credits + the game's current style
+- [js/data.js:57](js/data.js:57): EXISTING image_model table (services.model.image_model): ImageModel.offered_rows() for the list, credits_per_image(name) for the cost. `id` is the table's `name` ('gryphon', 'wyvern', …); the Flux.1 / SD1.5 ids here are guesses. Don't copy this list: read it.
+- [js/data.js:84](js/data.js:84): EXISTING preview_subject_catalogue() (server module style_preview_generation): the site's own preview subjects. Use its keys and names; these five are the requester's.
+- [js/data.js:100](js/data.js:100): NEW style tag list. Either rows in the existing `tags` table with a new kind='style' column (worlds' tags live there, with usage_count kept by CommunityWorld.set_tags), or a constant list in a shared client module like services.tag_vocabulary. Stored on a listing as `tags` (simple list of names).
+- [js/data.js:122](js/data.js:122): EXISTING anvil.users.get_user() for the id, and the player's author name (user_data.author_name, the name worlds are published under) for `name`. Profiles and "by X" lines use the author name.
+- [js/data.js:128](js/data.js:128): EXISTING the top bar's credit balance (callableGetTopBarStatus) and the game's image style link (ImageStyle.write_into_adventure).
+- [js/data.js:156](js/data.js:156): NEW TABLE community_styles: one row per published style. See INTEGRATION.md for every column. Each row points at its author's own image_style row (style), so the author keeps editing their copy and "Update published style" copies it across.
+- [js/data.js:229](js/data.js:229): DEMO ONLY: delete. The real table supplies the volume.
+- [js/data.js:279](js/data.js:279): EXISTING image_style rows with type='user' and user=me — the same "Your styles" the picker already lists (picker_payload's `mine`). NEW fields: version, tags, basedOn, publishedId, publishedVersion (see INTEGRATION.md).
+- [js/data.js:342](js/data.js:342): NEW TABLE style_ratings (user, listing, criterion, stars) + NEW cached columns on community_styles (rating_<criterion>_sum and _count) so sorting never has to add up every vote.
+- [js/data.js:369](js/data.js:369): NEW TABLE style_library (user, listing, version_added, definition snapshot, superseded). A snapshot, not a live link: the author changing their style must not change a player's pictures until the player chooses Update.
+- [js/data.js:388](js/data.js:388): EXISTING image_style rows with type='standard' (seeded by image_style_service; picker_payload already returns them in seed order). Nothing new here.
+- [js/data.js:422](js/data.js:422): EXISTING the game's applied style (picker_payload's `applied`). The ids here are demo ids, not image_style uuids.
+- [js/data.js:432](js/data.js:432): EXISTING TABLE community_worlds (services.model.worlds.community .CommunityWorld): author_name, title, version, tag_display, description, turns_played, created_at, last_updated_at, preview_image_url. DEMO ONLY: the generator below — delete it.
+- [js/data.js:499](js/data.js:499): NEW COLUMNS on user_data: world_showcase and style_showcase (simple lists of up to SHOWCASE_MAX uuids, in display order). joinedAt = the user's signed_up date. DEMO ONLY: the preset picks.
+- [js/home.js:15](js/home.js:15): EXISTING WorldBrowser page. Nothing to build here except the author links (see profile.js) and the menu item (app.js).
+- [js/home.js:61](js/home.js:61): EXISTING CommunityWorld view
+- [js/images.js:16](js/images.js:16): EXISTING ImageStyle.preview_images / card_pictures (a style's preview pictures, by preview subject) and the test-image results of start_test_image. DEMO ONLY: this whole file except the <img> fallback idea. A listing / library entry shows its source style's previews.
+- [js/profile.js:33](js/profile.js:33): NEW full-page form ProfilePage, fed by ONE call: NEW get_author_profile (server.js). EXTEND WorldBrowser.Worlds.WorldTemplate .author_link_click: today it raises x-author-search (the list filters to that author); it opens ProfilePage instead. World rows reuse the EXISTING WorldTemplate look. Showcase edits: NEW set_profile_showcase.
+- [js/profile.js:91](js/profile.js:91): EXISTING WorldTemplate buttons: favourite (heart), Play, Make copy (CommunityWorld.copy), Share (sharing_flows).
+- [js/profile.js:111](js/profile.js:111): NEW get_author_profile
+- [js/profile.js:126](js/profile.js:126): NEW set_profile_showcase (own profile only).
+- [js/server.js:15](js/server.js:15): ` note says which:
+- [js/server.js:17](js/server.js:17): EXISTING <name>  the site already has it; call that instead
+- [js/server.js:18](js/server.js:18): EXTEND <name>    the site has it; it needs a small addition
+- [js/server.js:19](js/server.js:19): NEW <name>       write it (a Python version is in anvil/server_code/community_styles.py)
+- [js/server.js:22](js/server.js:22): " js` lists every connection point in the demo, and INTEGRATION.md turns them into a to-do list.
 - [js/server.js:66](js/server.js:66): EXISTING anvil.server.call — same shape: a name, then arguments.
 - [js/server.js:103](js/server.js:103): EXTEND ImageStyle._get_visible(uuid) (+ editor_detail) so it also finds community_styles listings and the caller's style_library entries. Today it only knows image_style rows.
 - [js/server.js:109](js/server.js:109): NEW CommunityStyle.get(uuid): one community_styles row.
@@ -493,83 +546,53 @@ These are generated from the code, so they are complete as of this version. Rege
 - [js/server.js:156](js/server.js:156): EXISTING the picker's apply path (ImageStyle.make_snapshot / write_into_adventure on the current game). Unchanged by this feature, except that an imported style applies its snapshot.
 - [js/server.js:165](js/server.js:165): NEW CommunityStyle search, built like CommunityWorld's view: searchable_columns (display_name, author_name, the four prompts), sort_criteria (below), q.all_of on tags, model as a link filter, and paged on the server (CommunityPageSearch). "Liked" reads the caller's likes, as get_favourites() does for worlds.
 - [js/server.js:173](js/server.js:173): NEW: store this per criterion (rating_<k>_score) whenever a vote changes, and sort on the stored column.
-- [js/server.js:212](js/server.js:212): NEW toggle_style_like(listing_uuid): a style_likes row (user, listing) or a list on user_data like world `favorites`; keep community_styles.like_count in step. Returns the new state.
-- [js/server.js:223](js/server.js:223): NEW add_style_to_library(listing_uuid): a style_library row holding the listing's definition as it is now; add_count += 1. EXISTING ImageStyle.add_shared_style(code) does the same for a style shared by link — reuse its copying code.
-- [js/server.js:236](js/server.js:236): NEW remove_style_from_library(entry_uuid); add_count -= 1 when the caller has no copies left.
-- [js/server.js:247](js/server.js:247): NEW update_library_entry(entry_uuid, mode): 'replace' rewrites the snapshot; 'separate' marks the old row superseded and adds a new row after it.
-- [js/server.js:263](js/server.js:263): NEW rate_style(listing_uuid, criterion, stars): upsert the caller's style_ratings row (stars 0 = delete it), update the cached sum / count / score columns. Refuse unless the caller has the style in their library and isn't its author (same rule as can_rate below).
-- [js/server.js:275](js/server.js:275): NEW (shared rule): in the caller's library and not their own.
-- [js/server.js:290](js/server.js:290): EXTEND ImageStyle.duplicate_style(): accept community listings and library entries as the source, and write the NEW based_on columns (based_on_listing, based_on_name, based_on_author).
-- [js/server.js:312](js/server.js:312): EXTEND ImageStyle.save_style(): also store the NEW version and tags. The version rule (+0.01 unless typed; new = 1.00) is shared logic: anvil/client_code/style_rules.py next_version().
-- [js/server.js:323](js/server.js:323): EXISTING ImageStyle.save_style() creating a new row (v1.00).
-- [js/server.js:331](js/server.js:331): EXISTING ImageStyle.delete_style(); NEW: also unpublish its listing (players who added it keep their snapshot).
-- [js/server.js:340](js/server.js:340): EXISTING ImageStyle.start_draft_preview() / draft_progress(): it already draws the previews and charges for them. AI: the image models. DEMO ONLY: nothing is drawn; credits just go down.
-- [js/server.js:349](js/server.js:349): EXISTING ImageStyle.start_share() + services.style_share_dialogs .share_style() — style sharing by link already exists on the site.
-- [js/server.js:365](js/server.js:365): NEW publish_style(style_uuid): check the rules server-side (style_rules.publish_requirements: name, version, a tag, previews drawn), run the same checks worlds get before publishing (CommunityWorld.validate_for_publishing: moderation / account gates), then add a community_styles row copied from the style.
-- [js/server.js:382](js/server.js:382): NEW update_published_style(style_uuid): copy the definition, version and tags across; last_updated_at = now. NOTIFY the players who have it in their library (the site's Notifications system).
-- [js/server.js:394](js/server.js:394): NEW unpublish_style(listing_uuid): delete (or hide) the community_styles row; clear published_listing on the author's style.
-- [js/server.js:401](js/server.js:401): NEW set_style_tags(listing_uuid, tags): owner only; at least one tag. Doesn't change the version (agreed).
-- [js/server.js:409](js/server.js:409): NEW: the caller's community_styles rows, newest change first.
-- [js/server.js:413](js/server.js:413): NEW: the image_style row a listing was published from.
-- [js/server.js:420](js/server.js:420): NEW style_stats(listing_uuid). The numbers come from the image-generation log grouped by style: pictures drawn, credits spent, distinct players, pictures per story turn, per day. The log has to record which style (listing / library entry) drew each picture — check it does. WorldStats does the same job for worlds.
-- [js/server.js:458](js/server.js:458): NEW get_author_profile(author_name): their community_worlds and community_styles (by author / user), total turns_played across their worlds (CommunityWorld._calculate_total_turns_played does this per world), images drawn with their styles (generation log), the two showcase lists from user_data, and the signed_up date. Public data only. Replaces today's author search (Worlds._on_author_search).
-- [js/server.js:479](js/server.js:479): NEW set_profile_showcase(kind, uuids): caller's own profile only; at most SHOWCASE_MAX; every uuid must be the caller's own published world / style. Writes user_data.world_showcase or style_showcase.
-- [js/server.js:492](js/server.js:492): EXISTING CommunityWorld view sorted by MOST_PLAYED (turns_played desc).
-- [js/server.js:497](js/server.js:497): EXISTING CommunityWorld.is_favourite setter (_update_is_favourite → user_data.favorites).
-- [js/server.js:507](js/server.js:507): NEW submit_style_report(listing_uuid, reason, description), built from EXISTING submit_world_report + services.report_flows (daily caps, one report per reason, can't report your own, the moderators' queue). The dialog should reuse report_world_dialog.py. Worlds' reports go to the same call. DEMO ONLY: nothing is sent.
-- [js/server.js:519](js/server.js:519): EXISTING top bar credit balance (callableGetTopBarStatus).
-- [js/server.js:524](js/server.js:524): EXTEND ImageStyle.start_test_image() / test_image_progress(): the site already draws a test picture for one style. The tester sends one request per slot × picture, in parallel, with each style's wrapper applied exactly as in a story (Character or Scenery start/end by the "Character?" switch). Charge credits_per_image per picture on the server; never trust the browser's total. DEMO ONLY: nothing is drawn; credits just go down.
-- [js/data.js:17](js/data.js:17): NEW TABLE community_styles (published listings)
-- [js/data.js:18](js/data.js:18): EXISTING TABLE image_style, type='user', user=me
-- [js/data.js:19](js/data.js:19): NEW TABLE style_library (what you've added)
-- [js/data.js:20](js/data.js:20): EXISTING TABLE image_style, type='standard'
-- [js/data.js:21](js/data.js:21): EXISTING TABLE community_worlds
-- [js/data.js:22](js/data.js:22): NEW COLUMNS on user_data (showcases)
-- [js/data.js:23](js/data.js:23): EXISTING credits + the game's current style
-- [js/data.js:57](js/data.js:57): EXISTING image_model table (services.model.image_model): ImageModel.offered_rows() for the list, credits_per_image(name) for the cost. `id` is the table's `name` ('gryphon', 'wyvern', …); the Flux.1 / SD1.5 ids here are guesses. Don't copy this list: read it.
-- [js/data.js:77](js/data.js:77): EXISTING preview_subject_catalogue() (server module style_preview_generation): the site's own preview subjects. Use its keys and names; these five are the requester's.
-- [js/data.js:93](js/data.js:93): NEW style tag list. Either rows in the existing `tags` table with a new kind='style' column (worlds' tags live there, with usage_count kept by CommunityWorld.set_tags), or a constant list in a shared client module like services.tag_vocabulary. Stored on a listing as `tags` (simple list of names).
-- [js/data.js:114](js/data.js:114): EXISTING anvil.users.get_user() for the id, and the player's author name (user_data.author_name, the name worlds are published under) for `name`. Profiles and "by X" lines use the author name.
-- [js/data.js:120](js/data.js:120): EXISTING the top bar's credit balance (callableGetTopBarStatus) and the game's image style link (ImageStyle.write_into_adventure).
-- [js/data.js:148](js/data.js:148): NEW TABLE community_styles: one row per published style. See INTEGRATION.md for every column. Each row points at its author's own image_style row (style), so the author keeps editing their copy and "Update published style" copies it across.
-- [js/data.js:221](js/data.js:221): DEMO ONLY: delete. The real table supplies the volume.
-- [js/data.js:271](js/data.js:271): EXISTING image_style rows with type='user' and user=me — the same "Your styles" the picker already lists (picker_payload's `mine`). NEW fields: version, tags, basedOn, publishedId, publishedVersion (see INTEGRATION.md).
-- [js/data.js:334](js/data.js:334): NEW TABLE style_ratings (user, listing, criterion, stars) + NEW cached columns on community_styles (rating_<criterion>_sum and _count) so sorting never has to add up every vote.
-- [js/data.js:361](js/data.js:361): NEW TABLE style_library (user, listing, version_added, definition snapshot, superseded). A snapshot, not a live link: the author changing their style must not change a player's pictures until the player chooses Update.
-- [js/data.js:378](js/data.js:378): EXISTING image_style rows with type='standard' (seeded by image_style_service; picker_payload already returns them in seed order). Nothing new here.
-- [js/data.js:403](js/data.js:403): EXISTING the game's applied style (picker_payload's `applied`). The ids here are demo ids, not image_style uuids.
-- [js/data.js:413](js/data.js:413): EXISTING TABLE community_worlds (services.model.worlds.community .CommunityWorld): author_name, title, version, tag_display, description, turns_played, created_at, last_updated_at, preview_image_url. DEMO ONLY: the generator below — delete it.
-- [js/data.js:480](js/data.js:480): NEW COLUMNS on user_data: world_showcase and style_showcase (simple lists of up to SHOWCASE_MAX uuids, in display order). joinedAt = the user's signed_up date. DEMO ONLY: the preset picks.
-- [js/app.js:9](js/app.js:9): EXISTING TopBar.navigation.open_page for every page below, and add each NEW page to TopBar/page_policy.py (PAGE_LEAVE_POLICY) or tests/unit/test_top_bar_pages.py fails.
-- [js/app.js:118](js/app.js:118): EXISTING WorldBrowser/Worlds/report_world_dialog.py: reuse it for styles (its reasons, limits and wording from services.report_flows), sending NEW submit_style_report.
-- [js/app.js:140](js/app.js:140): EXISTING TopBar credit display (TopBar.status_sync). The server charges; the page only shows the balance it sends back.
-- [js/app.js:157](js/app.js:157): EXISTING anvil alert() / Components.house_dialog (ask, tell); the site already stacks dialogs this way.
-- [js/app.js:274](js/app.js:274): EXTEND TopBar menu: one new item opening CommunityStylesPage.
-- [js/app.js:294](js/app.js:294): EXTEND TopBar._fill_profile_menu: the site's avatar already opens a profile menu; add a "Your public profile" item to it (not for guests, who have no author name).
-- [js/style-picker.js:28](js/style-picker.js:28): EXTEND MainForm.ChangeImageModelForm (the live picker; opened from MainForm.showSelectImageModelMenu and EditAdventureForm.button_change_image_model_click). Its data comes from ONE call, ImageStyle.picker_payload — extended with `library` and `top` (see server.js). Card markup maps onto its anvil-role-style-* roles (style-card, style-group, style-model-chips …) in the site's theme CSS.
-- [js/style-picker.js:48](js/style-picker.js:48): EXISTING apply path (see server.js apply_style).
-- [js/style-picker.js:58](js/style-picker.js:58): EXTEND ImageStyle.picker_payload — fetched again on each redraw.
-- [js/style-picker.js:166](js/style-picker.js:166): EXISTING services.style_share_dialogs.share_style.
-- [js/style-picker.js:177](js/style-picker.js:177): EXISTING ImageStyle.delete_style (+ unpublish, see server.js).
-- [js/style-editor.js:23](js/style-editor.js:23): EXTEND MainForm.ChangeImageModelForm.
-- [js/style-editor.js:334](js/style-editor.js:334): EXTEND ImageStyle.save_style (see server.js save_style).
-- [js/style-editor.js:480](js/style-editor.js:480): EXISTING ImageStyle.start_draft_preview (see server.js).
-- [js/style-editor.js:556](js/style-editor.js:556): NEW publish_style (see server.js).
-- [js/style-editor.js:584](js/style-editor.js:584): NEW rate_style / can_rate, NEW TABLE style_ratings.
-- [js/style-editor.js:758](js/style-editor.js:758): NEW update_library_entry (see server.js).
-- [js/community.js:38](js/community.js:38): NEW full-page forms CommunityStylesPage and ManageCommunityStyles, built from the EXISTING WorldBrowser.Worlds (search box, sort dropdown + help line, TagFilterPanel, pager) and WorldBrowser.ManageCommunityWorlds (+ WorldStats for the Stats popup). NEW scheduled task: recompute community_styles.trending_score (likes + adds over the last 7 days, decayed by age), as trending_score is kept for worlds.
-- [js/community.js:114](js/community.js:114): NEW CommunityStyle search (see server.js search_community_styles).
-- [js/community.js:256](js/community.js:256): NEW my_published_styles / own_style_for_listing (server.js).
-- [js/community.js:282](js/community.js:282): EXISTING style share link (ImageStyle.start_share).
-- [js/community.js:288](js/community.js:288): NEW unpublish_style
-- [js/community.js:334](js/community.js:334): NEW set_style_tags
-- [js/community.js:343](js/community.js:343): NEW style_stats (server.js); chart like WorldStats.BasicPlot.
-- [js/profile.js:33](js/profile.js:33): NEW full-page form ProfilePage, fed by ONE call: NEW get_author_profile (server.js). EXTEND WorldBrowser.Worlds.WorldTemplate .author_link_click: today it raises x-author-search (the list filters to that author); it opens ProfilePage instead. World rows reuse the EXISTING WorldTemplate look. Showcase edits: NEW set_profile_showcase.
-- [js/profile.js:91](js/profile.js:91): EXISTING WorldTemplate buttons: favourite (heart), Play, Make copy (CommunityWorld.copy), Share (sharing_flows).
-- [js/profile.js:111](js/profile.js:111): NEW get_author_profile
-- [js/profile.js:126](js/profile.js:126): NEW set_profile_showcase (own profile only).
-- [js/tester.js:34](js/tester.js:34): NEW full-page form StyleBulkTesterPage (GUARDED in TopBar/page_policy.py only if a run in progress should be confirmed; pictures keep drawing on the server either way). Drawing: EXTEND ImageStyle.start_test_image / test_image_progress (see server.js start_test_images). AI: the image models. The prompt fields are the site's own image-prompt parts (Appearance, Clothing, Expression / Position, Setting; or Appearance, Scenery).
-- [js/tester.js:301](js/tester.js:301): EXTEND ImageStyle.start_test_image (see server.js). The server works out and charges the cost; the page only shows it.
-- [js/home.js:15](js/home.js:15): EXISTING WorldBrowser page. Nothing to build here except the author links (see profile.js) and the menu item (app.js).
-- [js/home.js:61](js/home.js:61): EXISTING CommunityWorld view
-- [js/images.js:16](js/images.js:16): EXISTING ImageStyle.preview_images / card_pictures (a style's preview pictures, by preview subject) and the test-image results of start_test_image. DEMO ONLY: this whole file except the <img> fallback idea. A listing / library entry shows its source style's previews.
+- [js/server.js:237](js/server.js:237): NEW toggle_style_like(listing_uuid): a style_likes row (user, listing) or a list on user_data like world `favorites`; keep community_styles.like_count in step. Returns the new state.
+- [js/server.js:249](js/server.js:249): NEW add_style_to_library(listing_uuid, route): a style_library row holding the listing's definition as it is now, plus `route` (worlds record the same in source.route: copy | link | search; it feeds "Found via" in Stats); add_count += 1. EXISTING ImageStyle.add_shared_style(code) does the same for a style shared by link — reuse its copying code.
+- [js/server.js:267](js/server.js:267): NEW remove_style_from_library(entry_uuid); add_count -= 1 when the caller has no copies left.
+- [js/server.js:278](js/server.js:278): NEW update_library_entry(entry_uuid, mode): 'replace' rewrites the snapshot; 'separate' marks the old row superseded and adds a new row after it.
+- [js/server.js:294](js/server.js:294): NEW rate_style(listing_uuid, criterion, stars): upsert the caller's style_ratings row (stars 0 = delete it), update the cached sum / count / score columns. Refuse unless the caller has the style in their library and isn't its author (same rule as can_rate below).
+- [js/server.js:306](js/server.js:306): NEW (shared rule): in the caller's library and not their own.
+- [js/server.js:321](js/server.js:321): EXTEND ImageStyle.duplicate_style(): accept community listings and library entries as the source, and write the NEW based_on columns (based_on_listing, based_on_name, based_on_author).
+- [js/server.js:344](js/server.js:344): EXTEND ImageStyle.save_style(): also store the NEW version and tags. The version rule (+0.01 unless typed; new = 1.00) is shared logic: anvil/client_code/style_rules.py next_version().
+- [js/server.js:355](js/server.js:355): EXISTING ImageStyle.save_style() creating a new row (v1.00).
+- [js/server.js:363](js/server.js:363): EXISTING ImageStyle.delete_style(); NEW: also unpublish its listing (players who added it keep their snapshot).
+- [js/server.js:372](js/server.js:372): EXISTING ImageStyle.start_draft_preview() / draft_progress(): it already draws the previews and charges for them. AI: the image models. DEMO ONLY: nothing is drawn; credits just go down.
+- [js/server.js:385](js/server.js:385): EXISTING ImageStyle.start_share() + services.style_share_dialogs .share_style() for private styles. NEW share_link_for_listing (listing.reference_code) for published ones.
+- [js/server.js:397](js/server.js:397): EXTEND the /shared/<code> route: today a dead world link just loads the page with no message (capture 07). Return a reason so the page can say "This style is no longer published".
+- [js/server.js:420](js/server.js:420): NEW publish_style(style_uuid): check the rules server-side (style_rules.publish_requirements: name, version, a tag, previews drawn), run the same checks worlds get before publishing (CommunityWorld.validate_for_publishing: moderation / account gates), then add a community_styles row copied from the style.
+- [js/server.js:457](js/server.js:457): NEW update_published_style(style_uuid): copy the definition, version and tags across; last_updated_at = now. NOTIFY the players who have it in their library (the site's Notifications system).
+- [js/server.js:469](js/server.js:469): NEW unpublish_style(listing_uuid): delete (or hide) the community_styles row; clear published_listing on the author's style.
+- [js/server.js:476](js/server.js:476): NEW set_style_tags(listing_uuid, tags): owner only; at least one tag. Doesn't change the version (agreed).
+- [js/server.js:485](js/server.js:485): EXISTING saveAuthorName(name) / user_data.author_name: one name for worlds and styles, unique, and changing it renames the author on every existing listing at once (seen live, capture 07). An anonymous name ("Spirited Opal Leopard") is made on first publish.
+- [js/server.js:503](js/server.js:503): NEW: the caller's community_styles rows, newest change first.
+- [js/server.js:507](js/server.js:507): NEW: the image_style row a listing was published from.
+- [js/server.js:514](js/server.js:514): NEW style_stats(listing_uuid). The numbers come from the image-generation log grouped by style: pictures drawn, credits spent, distinct players, pictures per story turn, per day. The log has to record which style (listing / library entry) drew each picture — check it does. WorldStats does the same job for worlds.
+- [js/server.js:568](js/server.js:568): NEW get_author_profile(author_name): their community_worlds and community_styles (by author / user), total turns_played across their worlds (CommunityWorld._calculate_total_turns_played does this per world), images drawn with their styles (generation log), the two showcase lists from user_data, and the signed_up date. Public data only. Replaces today's author search (Worlds._on_author_search).
+- [js/server.js:589](js/server.js:589): NEW set_profile_showcase(kind, uuids): caller's own profile only; at most SHOWCASE_MAX; every uuid must be the caller's own published world / style. Writes user_data.world_showcase or style_showcase.
+- [js/server.js:602](js/server.js:602): EXISTING CommunityWorld view sorted by MOST_PLAYED (turns_played desc).
+- [js/server.js:607](js/server.js:607): EXISTING CommunityWorld.is_favourite setter (_update_is_favourite → user_data.favorites).
+- [js/server.js:617](js/server.js:617): NEW submit_style_report(listing_uuid, reason, description), built from EXISTING submit_world_report + services.report_flows (daily caps, one report per reason, can't report your own, the moderators' queue). The dialog should reuse report_world_dialog.py. Worlds' reports go to the same call. DEMO ONLY: nothing is sent.
+- [js/server.js:629](js/server.js:629): EXISTING top bar credit balance (callableGetTopBarStatus).
+- [js/server.js:634](js/server.js:634): EXTEND ImageStyle.start_test_image() / test_image_progress(): the site already draws a test picture for one style. The tester sends one request per slot × picture, in parallel, with each style's wrapper applied exactly as in a story (Character or Scenery start/end by the "Character?" switch). Charge credits_per_image per picture on the server; never trust the browser's total. DEMO ONLY: nothing is drawn; credits just go down.
+- [js/share.js:19](js/share.js:19): EXISTING services.style_share_dialogs.share_style (dialog), ImageStyle.start_share (private links), and the /shared/<code> route. NEW share_link_for_listing and resolve_share (see server.js).
+- [js/share.js:29](js/share.js:29): EXISTING the share dialog's real QR code.
+- [js/share.js:55](js/share.js:55): EXISTING ImageStyle.start_share / NEW share_link_for_listing.
+- [js/share.js:95](js/share.js:95): NEW resolve_share (EXTEND the /shared/<code> route).
+- [js/style-editor.js:35](js/style-editor.js:35): EXTEND MainForm.ChangeImageModelForm.
+- [js/style-editor.js:289](js/style-editor.js:289): EXISTING the world tag dialog (CommunityWorld.set_tags) for the look and the 8-tag rule; style tags use their own list.
+- [js/style-editor.js:377](js/style-editor.js:377): EXISTING image_style.preview_hash (compared with `hash`) is how the live editor decides OUT OF DATE; use it.
+- [js/style-editor.js:403](js/style-editor.js:403): EXTEND ImageStyle.save_style (see server.js save_style).
+- [js/style-editor.js:569](js/style-editor.js:569): EXISTING ImageStyle.start_draft_preview (see server.js).
+- [js/style-editor.js:650](js/style-editor.js:650): NEW publish_style (see server.js).
+- [js/style-editor.js:677](js/style-editor.js:677): NEW rate_style / can_rate, NEW TABLE style_ratings.
+- [js/style-editor.js:849](js/style-editor.js:849): NEW startPublishStyleTask / startUpdateStyleTask, built like startPublishToCommunityTask (pending → BackgroundTask polled with get_state → outcome approved / rejected). AI: moderation of the prompts and the five previews, as worlds get.
+- [js/style-editor.js:921](js/style-editor.js:921): NEW update_library_entry (see server.js).
+- [js/style-picker.js:34](js/style-picker.js:34): EXTEND MainForm.ChangeImageModelForm (the live picker; opened from MainForm.showSelectImageModelMenu and EditAdventureForm.button_change_image_model_click). Its data comes from ONE call, ImageStyle.picker_payload — extended with `library` and `top` (see server.js). Card markup maps onto its anvil-role-style-* roles (style-card, style-group, style-model-chips …) in the site's theme CSS.
+- [js/style-picker.js:58](js/style-picker.js:58): EXISTING the picker's chip row (anvil-role-style-model-chips); the niche list is image_model rows not shown as chips.
+- [js/style-picker.js:82](js/style-picker.js:82): EXISTING apply path (see server.js apply_style).
+- [js/style-picker.js:92](js/style-picker.js:92): EXTEND ImageStyle.picker_payload — fetched again on each redraw.
+- [js/style-picker.js:201](js/style-picker.js:201): EXISTING services.style_share_dialogs.share_style.
+- [js/style-picker.js:212](js/style-picker.js:212): EXISTING ImageStyle.delete_style (+ unpublish, see server.js).
+- [js/tester.js:40](js/tester.js:40): NEW full-page form StyleBulkTesterPage (GUARDED in TopBar/page_policy.py only if a run in progress should be confirmed; pictures keep drawing on the server either way). Drawing: EXTEND ImageStyle.start_test_image / test_image_progress (see server.js start_test_images). AI: the image models. The prompt fields are the site's own image-prompt parts (Appearance, Clothing, Expression / Position, Setting; or Appearance, Scenery).
+- [js/tester.js:72](js/tester.js:72): NEW a small constant list (or a setting the team can edit).
+- [js/tester.js:341](js/tester.js:341): EXTEND ImageStyle.start_test_image (see server.js). The server works out and charges the cost; the page only shows it.

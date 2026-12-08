@@ -78,5 +78,6 @@ grep -rn "#help" js css
 | `js/community.js` | Community Styles, Manage, Edit Tags, Stats | New pages |
 | `js/tester.js` | Style Bulk Tester | New page |
 | `js/profile.js` | Player profile page, world rows, showcases | New page |
+| `js/share.js` | The Share dialog (private copy link or latest-version link) and the page a link opens, including "This style is no longer published" | Extends the existing share dialog and `/shared/<code>` route |
 | `js/app.js`, `js/home.js`, `js/images.js`, `css/site.css` | Demo plumbing and a copy of the site's look | No: the site already has these |
 | `css/features.css` | Styling for the new UI only | Yes, as theme roles |

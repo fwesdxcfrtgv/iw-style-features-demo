@@ -9,9 +9,21 @@
      • Tags: multi-select, same list everywhere (data.js → IW.TAGS).
      • A "Based on X by Y" line when the style was customised from someone
        else's style (attribution is kept through every copy).
-     • A Publish section with a requirements checklist and a confirm popup.
+     • A Publish section with a requirements checklist. Publishing copies the
+       live world flow: a declaration to tick (again on every update), then a
+       short background check ("Checking your style…"), then approved.
      • Saving a published style asks: update the published style, or save an
        unpublished copy?
+   Copied from the LIVE editor (details confirmed by the requester):
+     • OUT OF DATE badge on Previews as soon as anything that changes the
+       pictures differs from what the previews were drawn with (model,
+       prompts, the prompt switch, prompt upscaling, filters; NOT the name,
+       version or tags). Undo the change and the badge goes away.
+     • One set of previews per version: Regenerate stays greyed out until
+       the style is OUT OF DATE. This stops authors re-rolling an
+       inconsistent style until the samples happen to look good; only a
+       consistent prompt gives good samples.
+     • Prompt upscaling only shows for Gryphon (the only model that has it).
    View Style (NEW) is the editor's layout with every field read-only, plus a
    like / add-to-library / used-in-worlds bar, Customize, and — for an
    imported style whose author has published a newer version — Update Style.
@@ -45,7 +57,12 @@
   lib.inLibrary = function (cid) { return call('in_library', cid); };
   lib.updateAvailable = function (imp) { return call('update_available', imp); };
   lib.toggleLike = function (c) { return call('toggle_style_like', c.id); };
-  lib.addToLibrary = function (c) { return call('add_style_to_library', c.id); };
+  // route: how the player found the style ('browse' | 'picker' | 'link' |
+  // 'profile'); worked out from the page when not given.
+  lib.addToLibrary = function (c, route) {
+    if (!route) route = /^#\/user\//.test(location.hash) ? 'profile' : /^#\/shared\//.test(location.hash) ? 'link' : 'browse';
+    return call('add_style_to_library', c.id, route);
+  };
   lib.removeFromLibrary = function (imp) { call('remove_style_from_library', imp.id); };
   lib.customize = function (s) { return call('duplicate_style', s.id); };
   lib.canRate = function (c) { return !!c && call('can_rate', c.id); };
@@ -264,32 +281,62 @@
   }
 
   // ===========================================================================
-  // Tag multi-select (NEW). Same look as world tags.
+  // Tag picker (NEW), copied from the live world "Edit tags" dialog:
+  // up to 8 tags, shown as "N / 8 tags selected". Chosen tags keep the order
+  // you give them: drag to reorder; the first is the PRIMARY tag and the
+  // second the SECONDARY (the site says these "may be shown more prominently
+  // in future versions of the world browser").
+  // #integrate EXISTING the world tag dialog (CommunityWorld.set_tags) for
+  //       the look and the 8-tag rule; style tags use their own list.
   // ===========================================================================
   IW.tagSelect = function (host, selected, onChange) {
-    var sel = selected.slice();
+    var sel = selected.slice(0, IW.MAX_TAGS);
+    var dragFrom = null;
+    function role(i) { return i === 0 ? 'Primary' : i === 1 ? 'Secondary' : ''; }
     function draw() {
       host.innerHTML = '<div class="tag-select" tabindex="0">' +
-        (sel.length ? IW.tagChips(sel, 'removable') : '<span class="ph">Choose tags…</span>') +
-        '<i class="fa-solid fa-caret-down caret"></i></div>';
-      IW.$('.tag-select', host).addEventListener('click', function (e) {
-        var chip = e.target.closest('.tag-chip');
-        if (chip) {
-          var name = chip.textContent.trim().replace(/^\S+\s/, '');
-          sel = sel.filter(function (t) { return t !== name; });
-          onChange(sel.slice()); draw(); return;
-        }
+        (sel.length ? sel.map(function (t, i) {
+          return '<span class="tag-chip removable ordered" draggable="true" data-i="' + i + '" title="Drag to reorder">' +
+            (role(i) ? '<small class="tag-role">' + role(i) + '</small>' : '') + IW.tagIcon(t) + ' ' + esc(t) +
+            '<i class="fa-solid fa-xmark x" data-x="' + i + '" title="Remove"></i></span>';
+        }).join('') : '<span class="ph">Choose tags…</span>') +
+        '<i class="fa-solid fa-caret-down caret"></i></div>' +
+        '<div class="tag-count-line">' + sel.length + ' / ' + IW.MAX_TAGS + ' tags selected' +
+        (sel.length > 1 ? ' &middot; drag to reorder: the first is your primary tag and the second your secondary' : '') + '</div>';
+      var box = IW.$('.tag-select', host);
+      box.addEventListener('click', function (e) {
+        var x = e.target.closest('[data-x]');
+        if (x) { sel.splice(+x.getAttribute('data-x'), 1); onChange(sel.slice()); draw(); return; }
+        if (e.target.closest('.tag-chip')) return;
         openPanel();
+      });
+      IW.$$('.tag-chip.ordered', host).forEach(function (chip) {
+        chip.addEventListener('dragstart', function (e) { dragFrom = +chip.getAttribute('data-i'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'tag'); });
+        chip.addEventListener('dragover', function (e) { if (dragFrom !== null) e.preventDefault(); });
+        chip.addEventListener('drop', function (e) {
+          e.preventDefault();
+          var to = +chip.getAttribute('data-i');
+          if (dragFrom === null || to === dragFrom) return;
+          var t = sel.splice(dragFrom, 1)[0];
+          sel.splice(to, 0, t);
+          dragFrom = null;
+          onChange(sel.slice()); draw();
+        });
+        chip.addEventListener('dragend', function () { dragFrom = null; });
       });
     }
     function openPanel() {
       IW.closePopMenu();
       var m = document.createElement('div');
       m.className = 'pop-menu tag-panel';
-      m.innerHTML = '<input class="field tag-filter" placeholder="Search tags">' +
-        '<div class="tag-grid">' + IW.TAGS.map(function (t) {
-          return '<label class="tag-opt"><input type="checkbox" value="' + esc(t.name) + '"' + (sel.indexOf(t.name) >= 0 ? ' checked' : '') + '> ' + t.icon + ' ' + esc(t.name) + '</label>';
+      function grid() {
+        var full = sel.length >= IW.MAX_TAGS;
+        return '<div class="tag-panel-count">' + sel.length + ' / ' + IW.MAX_TAGS + ' tags selected</div><div class="tag-grid">' + IW.TAGS.map(function (t) {
+          var on = sel.indexOf(t.name) >= 0;
+          return '<label class="tag-opt' + (!on && full ? ' off' : '') + '"><input type="checkbox" value="' + esc(t.name) + '"' + (on ? ' checked' : '') + (!on && full ? ' disabled' : '') + '> ' + t.icon + ' ' + esc(t.name) + '</label>';
         }).join('') + '</div>';
+      }
+      m.innerHTML = '<input class="field tag-filter" placeholder="Search tags"><div class="tag-grid-host">' + grid() + '</div>';
       document.body.appendChild(m);
       var r = host.getBoundingClientRect();
       m.style.left = r.left + 'px';
@@ -297,17 +344,22 @@
       var top = r.bottom + 4;
       if (top + m.offsetHeight > window.innerHeight - 8) top = Math.max(8, r.top - m.offsetHeight - 4);
       m.style.top = top + 'px';
-      IW.$$('input[type=checkbox]', m).forEach(function (cb) {
-        cb.addEventListener('change', function () {
-          if (cb.checked) sel.push(cb.value); else sel = sel.filter(function (t) { return t !== cb.value; });
-          sel = IW.TAGS.map(function (t) { return t.name; }).filter(function (n) { return sel.indexOf(n) >= 0; });
-          onChange(sel.slice()); draw();
+      function wireGrid() {
+        IW.$$('input[type=checkbox]', m).forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            if (cb.checked) { if (sel.length < IW.MAX_TAGS) sel.push(cb.value); }
+            else sel = sel.filter(function (t) { return t !== cb.value; });
+            onChange(sel.slice()); draw();
+            IW.$('.tag-grid-host', m).innerHTML = grid(); wireGrid(); filterGrid();
+          });
         });
-      });
-      IW.$('.tag-filter', m).addEventListener('input', function (e) {
-        var q = e.target.value.toLowerCase();
+      }
+      function filterGrid() {
+        var q = IW.$('.tag-filter', m).value.toLowerCase();
         IW.$$('.tag-opt', m).forEach(function (o) { o.style.display = o.textContent.toLowerCase().indexOf(q) >= 0 ? '' : 'none'; });
-      });
+      }
+      wireGrid();
+      IW.$('.tag-filter', m).addEventListener('input', filterGrid);
       m.addEventListener('mousedown', function (e) { e.stopPropagation(); });
       // Close on outside click.
       setTimeout(function () {
@@ -320,11 +372,28 @@
   };
 
   // ===========================================================================
+  // What the preview pictures depend on. Two styles with the same signature
+  // draw the same pictures. Name, version and tags are left out on purpose.
+  // #integrate EXISTING image_style.preview_hash (compared with `hash`) is
+  //       how the live editor decides OUT OF DATE; use it.
+  // ===========================================================================
+  IW.genSig = function (d) {
+    return JSON.stringify([d.model, !!d.separate, d.charStart || '', d.charEnd || '',
+      d.separate ? d.sceneStart || '' : '', d.separate ? d.sceneEnd || '' : '',
+      d.model === 'gryphon' && !!d.upscale, d.filters || []]);
+  };
+  // Styles that start with previews count as drawn from what they hold now.
+  function ensurePreviewSig(st) {
+    if (st.previewsReady && !st.previewSig) st.previewSig = IW.genSig(st);
+  }
+
+  // ===========================================================================
   // EDIT STYLE (own styles)
   // ===========================================================================
   // opts: { isNew, onSaved(style) }
   IW.openEditor = function (style, opts) {
     opts = opts || {};
+    ensurePreviewSig(style);
     var draft = JSON.parse(JSON.stringify(style));
     var original = JSON.stringify(style);
     var versionTyped = false;
@@ -342,13 +411,14 @@
       if (sc) sc.scrollTop = top;
     }
     function costEach() { return IW.modelById(draft.model).cost; }
+    function outOfDate() { return !!draft.previewsReady && IW.genSig(draft) !== draft.previewSig; }
 
     function requirements() {
       return [
         { ok: !!draft.name.trim(), label: 'A style name' },
         { ok: !!draft.version && draft.version >= 0, label: 'A version number' },
-        { ok: draft.tags.length > 0, label: 'At least one tag' },
-        { ok: !!draft.previewsReady, label: 'All 5 preview pictures generated' },
+        { ok: draft.tags.length > 0 && draft.tags.length <= IW.MAX_TAGS, label: 'One to ' + IW.MAX_TAGS + ' tags' },
+        { ok: !!draft.previewsReady && !outOfDate(), label: 'All 5 preview pictures generated and up to date' },
       ];
     }
 
@@ -391,24 +461,40 @@
         '<div class="ed-explain">Image styles consist of bits of text which are placed at the start and end of the prompt sent to the image model.</div>' +
         '<label class="checkline"><input type="checkbox" data-k="separate"' + (draft.separate ? ' checked' : '') + '> Use different prompts for characters and scenes</label>' +
         promptFields(draft, false) +
-        '<div class="ed-section">Prompt upscaling</div>' +
+        // Live: Prompt upscaling only exists for Gryphon.
+        (draft.model === 'gryphon' ? '<div class="ed-section">Prompt upscaling</div>' +
         '<div class="ed-explain">This option asks a small AI attached to the image generator to add detail to the prompt before creating the image. This tends to create dense and interesting images, but they may be less accurate to the story as a result (the AI literally makes stuff up). Leave off by default.</div>' +
-        '<label class="checkline"><input type="checkbox" data-k="upscale"' + (draft.upscale ? ' checked' : '') + '> Rewrite the prompt in detail before drawing</label>' +
+        '<label class="checkline"><input type="checkbox" data-k="upscale"' + (draft.upscale ? ' checked' : '') + '> Rewrite the prompt in detail before drawing</label>' : '') +
         '<div class="ed-section">Filters</div>' +
         '<div class="ed-explain">You can add optional filters which are applied in order, top to bottom. Drag the <i class="fa-solid fa-bars"></i> handle to change the order.</div>' +
         '<div class="filters-host">' + filterCards(draft.filters, false) + '</div>' +
         '<button class="btn small add-filter"><i class="fa-solid fa-plus"></i>Add filter</button>' +
-        '<div class="ed-section">Previews</div>' +
+        '<div class="ed-section">Previews <span class="ood-badge" hidden>OUT OF DATE</span></div>' +
         '<div class="previews-host">' + sampleStrip(draft, draft.previewsReady) + '</div>' +
         '<div class="regen-row"><button class="btn small regen">' + (draft.previewsReady ? 'Regenerate' : 'Generate previews') + '</button>' +
         '<span class="muted">' + costEach() * 5 + ' credits</span></div>' +
+        '<div class="ed-explain regen-note"></div>' +
         '<div class="publish-host">' + publishSection() + '</div>' +
         '</div>' +
         '<div class="modal-actions"><button class="btn plain cancel">Cancel</button><button class="btn save">Save</button></div>';
       wire();
     }
 
+    // OUT OF DATE badge + Regenerate state (see header).
+    function refreshPreviewState() {
+      var box = layer.box, ood = outOfDate();
+      var badge = IW.$('.ood-badge', box); if (badge) badge.hidden = !ood;
+      var rg = IW.$('.regen', box), note = IW.$('.regen-note', box);
+      if (!rg) return;
+      if (!draft.previewsReady) { rg.disabled = false; note.innerHTML = ''; return; }
+      rg.disabled = !ood;
+      note.innerHTML = ood
+        ? '<i class="fa-solid fa-triangle-exclamation" style="color:var(--gold)"></i> The previews were drawn before your latest changes. Regenerate to see the style as it is now.'
+        : '<i class="fa-solid fa-lock"></i> One set of previews per version of a style. Change the prompts, model or filters to draw again; undo the change and they’re up to date again.';
+    }
+
     function refreshPublish() {
+      refreshPreviewState();
       var h = IW.$('.publish-host', layer.box);
       h.innerHTML = publishSection();
       var pb = IW.$('.publish-btn', h);
@@ -445,12 +531,14 @@
             f[k] = inp.type === 'range' ? +inp.value : inp.value;
             var out = inp.parentNode.querySelector('span:last-child');
             if (inp.type === 'range' && out) out.textContent = inp.value + '%';
+            refreshPublish();
           });
         });
         IW.$$('.seg', card).forEach(function (b) {
           b.addEventListener('click', function () {
             f.mode = b.getAttribute('data-mode');
             IW.$$('.seg', card).forEach(function (x) { x.classList.toggle('on', x === b); });
+            refreshPublish();
           });
         });
         var del = IW.$('.del', card);
@@ -477,6 +565,7 @@
         IW.$('.regen', box).disabled = true;
         setTimeout(function () {
           draft.previewsReady = true;
+          draft.previewSig = IW.genSig(draft);   // these previews match the style as it is now
           // #integrate EXISTING ImageStyle.start_draft_preview (see server.js).
           IW.showCredits(call('start_draft_preview', draft.model).credits);
           IW.toast('Previews generated (' + cost + ' credits). <span class="muted">Demo: existing sample pictures are reused.</span>', 'fa-image');
@@ -486,6 +575,7 @@
 
       var pb = IW.$('.publish-btn', box);
       if (pb) pb.addEventListener('click', doPublish);
+      refreshPreviewState();
       IW.$('.cancel', box).addEventListener('click', tryClose);
       IW.$('.save', box).addEventListener('click', function () { doSave(); });
     }
@@ -514,16 +604,25 @@
 
       // NEW: a published style asks what to do with the change.
       if (style.publishedId) {
+        var ood = outOfDate() || !draft.previewsReady;
+        var btns = [{ id: 'cancel', label: 'Cancel', cls: 'plain' }, { id: 'copy', label: 'Save as unpublished copy' }];
+        if (!ood) btns.push({ id: 'update', label: 'Update published style', cls: 'solid' });
         return IW.ask('Update your published style?',
           '<b>' + esc(style.name) + '</b> is published as ' + IW.fmtVersion(style.publishedVersion) + '.' +
           '<div class="sub"><b>Update published style</b> replaces the public version with ' + IW.fmtVersion(draft.version) +
-          '. Everyone who added it will see an update arrow and can choose to take the new version.</div>' +
+          '. Everyone who added it will see an update icon and can choose to take the new version as a replacement or a copy.</div>' +
+          (ood ? '<div class="sub warn"><i class="fa-solid fa-triangle-exclamation"></i> The previews are <b>OUT OF DATE</b>. A published style shows its previews to everyone, so generate new ones before updating it.</div>' : '') +
           '<div class="sub"><b>Save as unpublished copy</b> leaves the published style as it is and saves your changes as a new, private style.</div>',
-          [{ id: 'cancel', label: 'Cancel', cls: 'plain' }, { id: 'copy', label: 'Save as unpublished copy' }, { id: 'update', label: 'Update published style', cls: 'solid' }]
+          btns
         ).then(function (r) {
           if (r === 'update') {
-            commit(style); call('update_published_style', style.id);
-            IW.toast('Saved and published ' + IW.fmtVersion(style.version));
+            // Same declaration + check as publishing; the update itself
+            // happens when the check approves it.
+            return IW.publishFlow(draft.name, true).then(function (ok) {
+              if (!ok) { draft.version = JSON.parse(original).version; return null; }
+              commit(style); call('update_published_style', style.id);
+              finish(); return style;
+            });
           } else if (r === 'copy') {
             var copy = call('save_style_copy', draft);
             IW.toast('Saved as an unpublished copy: “' + esc(copy.name) + '”');
@@ -545,18 +644,12 @@
 
     // NEW: Publish = confirm, then save (if needed) and publish.
     function doPublish() {
-      IW.ask('Publish this style?',
-        'Are you sure you’re ready to publish <b>' + esc(draft.name) + '</b> (' + IW.modelById(draft.model).name + ')?' +
-        '<div class="sub"><i class="fa-solid fa-lightbulb" style="color:var(--gold)"></i> A good style has been tested for consistency, and with different custom images — not only the five samples. ' +
-        'The <b>Style Bulk Tester</b> makes that quick.</div>',
-        [{ id: 'cancel', label: 'Not yet', cls: 'plain' }, { id: 'ok', label: 'Publish', cls: 'solid' }]
-      ).then(function (r) {
-        if (r !== 'ok') return;
-        if (isDirty()) { draft.version = nextVersion(); commit(style); }
+      if (isDirty()) { draft.version = nextVersion(); commit(style); original = JSON.stringify(style); }
+      IW.publishFlow(style.name, false, style.id).then(function (ok) {
+        if (!ok) return;
         // #integrate NEW publish_style (see server.js).
         call('publish_style', style.id);
         finish();
-        IW.toast('Published “' + esc(style.name) + '” ' + IW.fmtVersion(style.version) + ' to Community styles', 'fa-globe');
       });
     }
 
@@ -667,8 +760,8 @@
         '<div class="ed-section">Prompts</div>' +
         '<label class="checkline"><input type="checkbox" disabled' + (style.separate ? ' checked' : '') + '> Use different prompts for characters and scenes</label>' +
         promptFields(style, true) +
-        '<div class="ed-section">Prompt upscaling</div>' +
-        '<label class="checkline"><input type="checkbox" disabled' + (style.upscale ? ' checked' : '') + '> Rewrite the prompt in detail before drawing</label>' +
+        (style.model === 'gryphon' ? '<div class="ed-section">Prompt upscaling</div>' +
+        '<label class="checkline"><input type="checkbox" disabled' + (style.upscale ? ' checked' : '') + '> Rewrite the prompt in detail before drawing</label>' : '') +
         '<div class="ed-section">Filters</div>' + filterCards(style.filters, true) +
         '<div class="ed-section">Previews</div>' + sampleStrip(style, true) +
         '</div>' +
@@ -743,6 +836,76 @@
 
     render();
     return layer;
+  };
+
+  // ===========================================================================
+  // NEW: the publish / update flow, copied from Community Worlds (capture 07):
+  //   1. Declaration (versioned; ticked again on every update).
+  //   2. Gates, in the live order (see check_publish_gates in server.js).
+  //   3. A background check with a progress bar ("Checking your style…"),
+  //      which the player can close and be notified about.
+  //   4. Approved → "Style added successfully" / "Community style updated".
+  // Resolves true when approved. ownId is only needed for first publishes.
+  // #integrate NEW startPublishStyleTask / startUpdateStyleTask, built like
+  //       startPublishToCommunityTask (pending → BackgroundTask polled with
+  //       get_state → outcome approved / rejected). AI: moderation of the
+  //       prompts and the five previews, as worlds get.
+  // ===========================================================================
+  var DECLARATION = [
+    'This style is my own work, or if it’s based on another player’s style, my changes are significant and the original author is credited.',
+    'I’ve tested this style and put some thought and care into it (we want valued creations rather than spam).',
+    'I’ve not taken steps to get around any of the anti-spam or moderation systems.',
+    'I understand that by sharing this style, it or my account may be subject to moderation.',
+    'Its preview pictures aren’t in poor taste or overly revealing.',
+    'I have read and acknowledged the Infinite Worlds Terms and Conditions.',
+  ];
+  IW.publishFlow = function (name, isUpdate, ownId) {
+    return new Promise(function (resolve) {
+      var done = false;
+      var layer = IW.openModal({ cls: 'narrow', onClose: function () { if (!done) resolve(false); }, html:
+        '<div class="modal-title" style="font-size:24px">' + (isUpdate ? 'Update your community style' : 'Publish to Community styles') + '</div>' +
+        '<div class="dialog-body"><div class="sub" style="margin-bottom:8px">' + (isUpdate ? 'Updating' : 'Publishing') + ' <b>' + esc(name) + '</b>. ' +
+        (isUpdate ? 'Everyone who has it will see that a new version is available.' : 'Anyone will be able to find it, like it and add it to their styles.') + '</div>' +
+        '<div class="declaration"><div class="decl-h">In sharing this style with the community, I declare that:</div><ul>' +
+        DECLARATION.map(function (d) { return '<li>' + d + '</li>'; }).join('') + '</ul>' +
+        '<label class="checkline"><input type="checkbox" class="decl-tick"> I declare the above</label></div>' +
+        '<div class="sub"><i class="fa-solid fa-lightbulb" style="color:var(--gold)"></i> A good style has been tested for consistency with many different pictures, not only the five samples. The <b>Style Bulk Tester</b> makes that quick.</div></div>' +
+        '<div class="modal-actions"><button class="btn plain cancel">Cancel</button><button class="btn solid go" disabled>' + (isUpdate ? 'Update style' : 'Publish style') + '</button></div>' });
+      IW.$('.decl-tick', layer.box).onchange = function (e) { IW.$('.go', layer.box).disabled = !e.target.checked; };
+      IW.$('.cancel', layer.box).onclick = function () { layer.close(); };
+      IW.$('.go', layer.box).onclick = function () {
+        if (ownId) {
+          var gate = call('check_publish_gates', ownId, IW.DECLARATION_VERSION);
+          if (!gate.ok) { IW.toast(gate.message, 'fa-triangle-exclamation'); return; }
+        }
+        // The background check.
+        layer.box.innerHTML =
+          '<div class="modal-title" style="font-size:24px">' + (isUpdate ? 'Updating your community style' : 'Adding to Community styles') + '</div>' +
+          '<div class="dialog-body"><div class="sub">We’re checking your style before ' + (isUpdate ? 'updating it' : 'adding it to the community catalogue') + '.</div>' +
+          '<div class="task-status">Checking your style…</div><div class="task-bar"><div class="task-fill slow"></div></div></div>' +
+          '<div class="modal-actions"><button class="btn plain notify">Close and notify me when ready</button></div>';
+        var fill = IW.$('.task-fill', layer.box);
+        requestAnimationFrame(function () { fill.style.width = '100%'; });
+        var closedEarly = false;
+        IW.$('.notify', layer.box).onclick = function () { closedEarly = true; done = true; layer.close(); };
+        setTimeout(function () {
+          done = true;
+          if (closedEarly) {
+            resolve(true);
+            IW.toast('Notification: “' + esc(name) + '” ' + (isUpdate ? 'was updated' : 'was added to Community styles'), 'fa-bell');
+            return;
+          }
+          layer.box.innerHTML =
+            '<div class="modal-title" style="font-size:24px">' + (isUpdate ? 'Community style updated' : 'Style added successfully') + '</div>' +
+            '<div class="dialog-body"><div class="sub"><i class="fa-solid fa-circle-check" style="color:#4caf50"></i> ' +
+            (isUpdate ? 'Your community style has been updated successfully.'
+              : '“' + esc(name) + '” is now on Community styles. You can manage your community styles, including updating them and changing your author name, using the “Manage your community styles” button.') +
+            '</div></div><div class="modal-actions"><button class="btn solid ok">OK</button></div>';
+          IW.$('.ok', layer.box).onclick = function () { layer.close(); };
+          resolve(true);
+        }, 3200);
+      };
+    });
   };
 
   // NEW: replace an imported style with the author's newer version, or add the

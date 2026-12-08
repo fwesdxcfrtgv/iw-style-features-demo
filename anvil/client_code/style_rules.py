@@ -89,6 +89,9 @@ def is_newer(listing_version, held_version):
 
 # --------------------------------------------------------------- publishing
 
+#: As world tags: up to 8; the first is the primary tag, the second the secondary.
+MAX_TAGS = 8
+
 def publish_requirements(name, version, tags, previews_ready):
     """The Publish checklist, as (met, label) pairs, in display order.
 
@@ -97,8 +100,10 @@ def publish_requirements(name, version, tags, previews_ready):
     return [
         (bool((name or "").strip()), "A style name"),
         (version is not None and float(version) >= 0, "A version number"),
-        (len(tags or []) > 0, "At least one tag"),
-        (bool(previews_ready), "All 5 preview pictures generated"),
+        (0 < len(tags or []) <= MAX_TAGS, "One to %d tags" % MAX_TAGS),
+        # previews_ready must also mean "not OUT OF DATE": drawn from the
+        # style as it is now (the live editor compares preview_hash with hash).
+        (bool(previews_ready), "All 5 preview pictures generated and up to date"),
     ]
 
 
@@ -107,9 +112,13 @@ def can_publish(name, version, tags, previews_ready):
 
 
 def clean_tags(tags):
-    """Known tags only, no repeats, in the list's own order."""
-    wanted = set(tags or [])
-    return [t for t in STYLE_TAG_NAMES if t in wanted]
+    """Known tags only, no repeats, at most MAX_TAGS, in the author's order
+    (the order matters: the first two are primary and secondary)."""
+    out = []
+    for t in tags or []:
+        if t in STYLE_TAG_NAMES and t not in out:
+            out.append(t)
+    return out[:MAX_TAGS]
 
 
 # --------------------------------------------------------------- attribution

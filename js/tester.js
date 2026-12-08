@@ -19,6 +19,12 @@
        per Generate. ‹ › arrows above a slot's name flip through its
        pictures; the enlarged view has Previous / Next image buttons at the
        bottom (its side arrows still step between styles).
+     • "Start from" presets (NEW): the four standard test subjects the
+       community already uses on the official wiki's Image styles page (a
+       man in a coffee shop, a woman in a castle wearing armour, a living
+       room with a TV, a hilly landscape). Picking one only fills in the
+       fields; every field stays editable. The field text is our own
+       wording of those subjects.
      • Generate now costs the sum of each filled slot's model price
        (4 credits, Gryphon 8) × images per style.
 
@@ -61,6 +67,30 @@
   var DEFAULT_STYLE_IDS = ['c1', 'c2', 'c3', 'c4', 'c5'];
 
   var MAX_IMAGES = 5;
+
+  // Starting prompts. Only a starting point: every field stays editable.
+  // #integrate NEW a small constant list (or a setting the team can edit).
+  var PRESETS = [
+    { id: 'demo', label: 'Demo prompt (matches the sample pictures)', prompt: DEFAULT_PROMPT },
+    { id: 'coffee', label: 'A man in a coffee shop', prompt: { character: true,
+      appearance: 'A man in his late twenties with short dark curly hair, light stubble and warm brown eyes',
+      clothing: 'A grey knitted sweater over a collared shirt, dark jeans',
+      expression: 'Sitting at a small table holding a coffee cup, smiling as if mid-conversation',
+      setting: 'A cosy coffee shop with wooden tables, hanging lights and a rainy street outside the window', scenery: '' } },
+    { id: 'armour', label: 'A woman in a castle wearing armour', prompt: { character: true,
+      appearance: 'A tall woman in her thirties with braided red hair and a scar across one cheek',
+      clothing: 'Polished steel plate armour with a dark blue cloak',
+      expression: 'Standing with one hand on the hilt of her sword, determined and watchful',
+      setting: 'The great hall of a stone castle, banners on the walls, torchlight', scenery: '' } },
+    { id: 'living', label: 'A living room with a TV', prompt: { character: false,
+      appearance: 'A modern living room with a large TV, a grey sofa, a coffee table and houseplants',
+      clothing: '', expression: '', setting: '',
+      scenery: 'Evening, warm lamp light, the TV glowing softly, rain on the window' } },
+    { id: 'hills', label: 'A hilly landscape', prompt: { character: false,
+      appearance: 'Rolling green hills with dry-stone walls, scattered trees and a winding path',
+      clothing: '', expression: '', setting: '',
+      scenery: 'Late afternoon sun, long shadows, a few clouds, distant mountains' } },
+  ];
 
   var T = {
     prompt: JSON.parse(JSON.stringify(DEFAULT_PROMPT)),
@@ -107,6 +137,10 @@
                   return '<option' + (i + 1 === T.perStyle ? ' selected' : '') + '>' + (i + 1) + '</option>';
                 }).join('') + '</select>' +
                   '<i class="fa-solid fa-circle-info info" title="How many pictures each style draws when you press Generate. More pictures show how consistent a style is. Costs that many times the credits."></i></label>' +
+                '<label>Start from <span class="new-badge">New</span> <select class="field t-preset">' + PRESETS.map(function (pr) {
+                  return '<option value="' + pr.id + '">' + esc(pr.label) + '</option>';
+                }).join('') + '</select>' +
+                  '<i class="fa-solid fa-circle-info info" title="Fills in the prompt with a standard test subject (the same ones the official wiki uses to compare styles). You can still edit every field."></i></label>' +
                 '<div class="t-char"><span>Character?</span>' +
                   '<label class="radio"><input type="radio" name="tchar" value="yes"> Yes</label>' +
                   '<label class="radio"><input type="radio" name="tchar" value="no"> No</label>' +
@@ -293,6 +327,12 @@
 
     IW.$$('input[name=tchar]', root).forEach(function (r) {
       r.addEventListener('change', function () { T.prompt.character = r.value === 'yes'; drawFields(); });
+    });
+    // Presets only fill the fields; they stay editable.
+    IW.$('.t-preset', root).addEventListener('change', function (e) {
+      var pr = PRESETS.find(function (x) { return x.id === e.target.value; });
+      T.prompt = JSON.parse(JSON.stringify(pr.prompt));
+      drawFields(); drawSlots();
     });
 
     IW.$('.generate-btn', root).addEventListener('click', function () {

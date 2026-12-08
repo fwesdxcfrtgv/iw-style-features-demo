@@ -39,8 +39,8 @@ class Versions(unittest.TestCase):
 class Publishing(unittest.TestCase):
     def test_checklist_order_and_labels(self):
         labels = [l for _, l in r.publish_requirements("x", 1.0, ["Anime"], True)]
-        self.assertEqual(labels, ["A style name", "A version number", "At least one tag",
-                                  "All 5 preview pictures generated"])
+        self.assertEqual(labels, ["A style name", "A version number", "One to 8 tags",
+                                  "All 5 preview pictures generated and up to date"])
 
     def test_every_item_needed(self):
         self.assertTrue(r.can_publish("Noir", 1.0, ["Noir"], True))
@@ -48,8 +48,11 @@ class Publishing(unittest.TestCase):
         self.assertFalse(r.can_publish("Noir", 1.0, [], True))
         self.assertFalse(r.can_publish("Noir", 1.0, ["Noir"], False))
 
-    def test_tags_cleaned_into_list_order(self):
-        self.assertEqual(r.clean_tags(["Noir", "Anime", "Made Up", "Anime"]), ["Anime", "Noir"])
+    def test_tags_kept_in_author_order_max_8(self):
+        self.assertEqual(r.clean_tags(["Noir", "Anime", "Made Up", "Anime"]), ["Noir", "Anime"])
+        nine = list(r.STYLE_TAG_NAMES[:9])
+        self.assertEqual(r.clean_tags(nine), nine[:8])
+        self.assertFalse(r.can_publish("x", 1.0, nine, True))
 
 
 class Attribution(unittest.TestCase):

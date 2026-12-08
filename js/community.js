@@ -8,11 +8,14 @@
      box, sort dropdown with a one-line explanation, "Filter by tags") so it
      feels native. The results are a grid of style cards rather than world
      rows, because a style is judged by its picture.
-   • Sort options (agreed): Trending (default), Newest, Most liked, Most added,
-     Updated recently, Liked (only styles you've liked), and NEW:
-     Consistency Rating, Quality Rating, Aesthetic Rating (star ratings; see
-     ratingScore in server.js). With a rating sort on, each card
-     shows that rating.
+   • Sort options: the world browser's own feeds where they make sense for
+     styles (Trending (default), Most engaging, New & Rising, For You,
+     Newest, Random), then the style ones agreed earlier: Most liked, Most
+     added, Updated recently, Liked (only styles you've liked), and the
+     star ratings Consistency, Quality, Aesthetic (see ratingScore in
+     server.js). With a rating sort on, each card shows that rating.
+   • The model filter copies the live chips: Manticore, Wyvern and a
+     "Niche models ▾" dropdown.
    • Search looks at names, all four prompts, and author names.
    • "Hide edited styles" hides styles customised from someone else's style.
    • Cards: picture (chosen sample scene) with the version on it; name and
@@ -25,6 +28,13 @@
      Updated only shows if the style changed on a later day.
    • Author names (and "based on" style names) are links: see app.js.
 
+   • Manage your community styles copies Manage Community Worlds: your
+     author name (shared with worlds; changing it renames every listing),
+     then per style Update · Edit tags · Share · Stats · Delete. Update
+     always works on the style the listing was published from, so there's
+     no list of look-alike copies to pick the wrong one from (worlds have
+     that problem). Stats stay locked until 5 different players have used
+     the style, and can include or leave out your own use.
    • Page navigation (top and bottom) copies the world browser's pager:
      "1-20 of 1,267   Page Size [20]   Prev 1 2 3 4 5 Next". Page sizes are
      20 / 40 / 60 / 80 / 100. Any change to search, sort or filters goes
@@ -51,7 +61,11 @@
 
   var SORTS = [
     { id: 'trending', label: 'Trending', help: 'Styles gaining likes and adds fastest right now.' },
+    { id: 'engaging', label: 'Most engaging', help: 'Styles players keep using once they’ve added them.' },
+    { id: 'new-rising', label: 'New & Rising', help: 'Styles published in the last two months that are taking off.' },
+    { id: 'for-you', label: 'For You', help: 'Styles like the ones you’ve liked and added.' },
     { id: 'newest', label: 'Newest', help: 'Most recently published first.' },
+    { id: 'random', label: 'Random', help: 'A random mix, new every visit.' },
     { id: 'liked-most', label: 'Most liked', help: 'All-time likes.' },
     { id: 'added-most', label: 'Most added', help: 'How many players have added the style to their library.' },
     { id: 'updated', label: 'Updated recently', help: 'Styles whose authors published a new version most recently.' },
@@ -178,8 +192,7 @@
           '<select class="field cs-sort">' + SORTS.map(function (s) { return '<option value="' + s.id + '"' + (s.id === view.sort ? ' selected' : '') + '>' + s.label + '</option>'; }).join('') + '</select>' +
           '<div class="sort-help"></div>' +
           '<div class="cs-row">' +
-            '<div class="model-chips"><span class="lbl">Model</span><button class="chip' + (view.model === 'all' ? ' on' : '') + '" data-model="all">All</button>' +
-              IW.MODELS.map(function (m) { return '<button class="chip' + (view.model === m.id ? ' on' : '') + '" data-model="' + m.id + '">' + m.name + '</button>'; }).join('') + '</div>' +
+            '<div class="cs-chips-host"></div>' +
             '<button class="sample-select cs-sample"><i class="fa-regular fa-image"></i>Sample image: <span class="sv"></span> <i class="fa-solid fa-caret-down" style="font-size:11px"></i></button>' +
           '</div>' +
           '<label class="checkline"><input type="checkbox" class="hide-edited"' + (view.hideEdited ? ' checked' : '') + '> Hide edited styles <span class="edited-ico"><i class="fa-solid fa-code-branch"></i></span></label>' +
@@ -228,14 +241,11 @@
     IW.$('.cs-search', root).addEventListener('input', function (e) { view.search = e.target.value; view.page = 1; draw(); });
     IW.$('.cs-sort', root).addEventListener('change', function (e) { view.sort = e.target.value; view.page = 1; draw(); });
     IW.$('.hide-edited', root).addEventListener('change', function (e) { view.hideEdited = e.target.checked; view.page = 1; draw(); });
-    IW.$$('[data-model]', root).forEach(function (c) {
-      c.onclick = function () {
-        view.model = c.getAttribute('data-model');
-        view.page = 1;
-        IW.$$('[data-model]', root).forEach(function (x) { x.classList.toggle('on', x === c); });
-        draw();
-      };
-    });
+    function drawChips() {
+      IW.$('.cs-chips-host', root).innerHTML = IW.modelChipsHtml(view.model, 'cs', 'Model', 'All');
+      IW.wireModelChips(root, 'cs', function (m) { view.model = m; view.page = 1; drawChips(); draw(); });
+    }
+    drawChips();
     IW.$('.cs-sample', root).onclick = function (e) {
       IW.popMenu(e.currentTarget, IW.SAMPLES.map(function (sm) {
         return { label: sm.id, icon: sm.id === view.sample ? 'fa-check' : 'fa-image', cls: sm.id === view.sample ? 'on' : '',
@@ -267,10 +277,22 @@
           '<a class="back-link" href="#/styles"><i class="fa-solid fa-arrow-left"></i>&nbsp; Back to Community styles</a>' +
           '<h1 class="page-title">Your Community Styles</h1>' +
           '<p class="center">Styles you’ve published. To publish another, open it in <a class="open-picker">your styles</a>, then use <b>Publish</b> in the editor.</p>' +
+          // Copied from Manage Community Worlds: one author name for worlds and styles.
+          // #integrate EXISTING saveAuthorName (see server.js save_author_name).
+          '<div class="author-box"><label class="ed-caption" for="author-name">Your author name</label>' +
+            '<div class="author-row"><input class="field" id="author-name" maxlength="40" value="' + esc(IW.server.call('get_author_name')) + '">' +
+            '<button class="btn small save-author">Save author name</button></div>' +
+            '<div class="ed-explain">Shown as “by …” on every world and style you publish. Changing it renames you on all of them at once.</div></div>' +
           '<p class="center"><a href="' + IW.profileHash(IW.ME.name) + '"><i class="fa-solid fa-id-badge"></i> View your public profile</a> &middot; choose which styles to showcase there.</p>' +
           (list.length ? list.map(row).join('') : '<div class="cs-empty">You haven’t published any styles yet.</div>') +
           '</div>';
         IW.$('.open-picker', root).onclick = function () { IW.openPicker({ mode: 'apply' }); };
+        IW.$('.save-author', root).onclick = function () {
+          var r = IW.server.call('save_author_name', IW.$('#author-name', root).value);
+          if (!r.success) { IW.toast(r.message, 'fa-triangle-exclamation'); return; }
+          IW.toast('Your author name was changed to ' + esc(IW.ME.name));
+          draw();
+        };
         IW.$$('.ms-row', root).forEach(function (el) {
           var l = lib.community(el.getAttribute('data-id'));
           IW.$('.m-update', el).onclick = function () {
@@ -280,14 +302,20 @@
           };
           IW.$('.m-tags', el).onclick = function () { editTags(l, draw); };
           // #integrate EXISTING style share link (ImageStyle.start_share).
-          IW.$('.m-share', el).onclick = function () { IW.server.call('start_share', l.id); IW.toast('Share link copied (demo)', 'fa-link'); };
+          IW.$('.m-share', el).onclick = function () { IW.openShare(l); };
           IW.$('.m-stats', el).onclick = function () { openStats(l); };
           IW.$('.m-delete', el).onclick = function () {
-            IW.confirm('Delete style', 'Are you sure you wish to delete “' + esc(l.name) + '”? This cannot be un-done.', 'Delete', 'danger').then(function (ok) {
+            IW.confirm('Delete style', 'Are you sure you wish to delete “' + esc(l.name) + '” from Community styles? This cannot be un-done.' +
+              '<div class="sub">Your own copy stays in Your styles, unpublished. Players who added it keep their copy. Links to it will say it’s no longer published.</div>', 'Delete', 'danger').then(function (ok) {
               if (!ok) return;
+              var link = IW.server.call('start_share', l.id);   // DEMO ONLY: keep a link to show afterwards
               IW.server.call('unpublish_style', l.id);   // #integrate NEW unpublish_style
-              IW.toast('Deleted “' + esc(l.name) + '” from Community styles');
               draw();
+              IW.ask('Style deleted', '“' + esc(l.name) + '” has been removed from Community styles.' +
+                '<div class="sub">Anyone who follows an old link to it now sees “This style is no longer published” (the live site shows nothing at all for a dead world link).</div>',
+                [{ id: 'ok', label: 'OK', cls: 'plain' }, { id: 'see', label: 'See the old link', cls: 'solid' }]).then(function (r) {
+                if (r === 'see') location.hash = '#/shared/' + link.code;
+              });
             });
           };
           IW.$('.ms-pic', el).onclick = function () { IW.openViewer(l, { onChange: draw }); };
@@ -310,7 +338,7 @@
         '<div class="ms-dates">Published: ' + IW.fmtDate(l.publishedAt) + ' &middot; Updated: ' + IW.fmtDate(l.updatedAt) + '</div>' +
       '</div>' +
       '<div class="ms-actions">' +
-        '<button class="btn-gold sm m-update"><i class="fa-solid fa-pen"></i>Update</button>' +
+        '<button class="btn-gold sm m-update" title="Opens the style this listing was published from"><i class="fa-solid fa-pen"></i>Update</button>' +
         '<div class="ms-links">' +
           '<button class="linkbtn m-tags"><i class="fa-solid fa-tags"></i>Edit Tags</button>' +
           '<button class="linkbtn m-share"><i class="fa-solid fa-share"></i>Share</button>' +
@@ -324,7 +352,7 @@
     var sel = l.tags.slice();
     var layer = IW.openModal({ cls: 'narrow', html:
       '<div class="modal-title" style="font-size:24px">Edit tags</div>' +
-      '<div class="dialog-body"><b>' + esc(l.name) + '</b><div class="sub" style="margin-bottom:12px">Tags change how people find your style. Changing them doesn’t create a new version.</div>' +
+      '<div class="dialog-body"><b>' + esc(l.name) + '</b><div class="sub" style="margin-bottom:12px">Tags change how people find your style. Up to ' + IW.MAX_TAGS + '; drag to reorder: the first is your primary tag and the second your secondary. Saving is instant: no new version and no new check.</div>' +
       '<div class="tag-host"></div></div>' +
       '<div class="modal-actions"><button class="btn plain cancel">Cancel</button><button class="btn solid save">Save tags</button></div>' });
     IW.tagSelect(IW.$('.tag-host', layer.box), sel, function (t) { sel = t; });
@@ -342,36 +370,59 @@
   //       Real values would come from the site's generation log by style id.
   // #integrate NEW style_stats (server.js); chart like WorldStats.BasicPlot.
   // ---------------------------------------------------------------------------
+  var ROUTE_NAMES = { browse: 'Community styles page', picker: 'Image style picker', link: 'Share links', profile: 'Your profile' };
   function openStats(l) {
-    var st = IW.server.call('style_stats', l.id);
-    var cost = st.cost, daily = st.daily, images = st.images, players = st.players;
-    var avg = (images / st.turns).toFixed(2);
+    var includeOwn = false;
+    var layer = IW.openModal({ cls: 'stats-modal' });
     function tile(icon, label, value, help) {
       return '<div class="st-tile" title="' + help + '"><div class="st-label"><i class="fa-solid ' + icon + '"></i>' + label + '</div><div class="st-value">' + value + '</div></div>';
     }
-    var max = Math.max.apply(null, daily);
-    var W = 620, H = 150, bw = W / daily.length;
-    var bars = daily.map(function (v, i) {
-      var h = Math.max(2, (v / max) * (H - 24));
-      return '<rect x="' + (i * bw + 2).toFixed(1) + '" y="' + (H - h).toFixed(1) + '" width="' + (bw - 4).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2"><title>Day ' + (i + 1) + ': ' + v + ' pictures</title></rect>';
-    }).join('');
-    var layer = IW.openModal({ cls: 'stats-modal', html:
-      '<div class="modal-title" style="font-size:26px">Stats</div>' +
-      '<div class="dialog-body"><div class="st-head"><b>' + esc(l.name) + '</b> <span class="muted">' + IW.fmtVersion(l.version) + ' &middot; ' + IW.modelById(l.model).name + ' &middot; all time</span></div>' +
-      '<div class="st-grid">' +
-        tile('fa-heart', 'Likes', IW.fmtNum(l.likes), 'Players who liked it') +
-        tile('fa-plus', 'Added to libraries', IW.fmtNum(l.adds), 'Players who added it to their styles') +
-        tile('fa-earth-americas', 'Worlds using it', IW.fmtNum(l.worldUses), 'Worlds with this as their default style') +
-        tile('fa-image', 'Images generated', IW.fmtNum(images), 'Pictures drawn with this style') +
-        tile('fa-coins', 'Credits spent', IW.fmtNum(images * cost), 'Images generated × ' + cost + ' credits (' + IW.modelById(l.model).name + ')') +
-        tile('fa-users', 'Unique players', IW.fmtNum(players), 'Different players who generated a picture with it') +
-        tile('fa-rotate', 'Avg. generations per turn', avg, 'Pictures per story turn. Close to 1 means players usually keep the first picture; higher means they regenerate to get one they like.') +
-      '</div>' +
-      '<div class="st-chart-h">Images generated per day <span class="muted">(last 30 days)</span></div>' +
-      '<svg class="st-chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' + bars + '</svg>' +
-      '<div class="st-axis"><span>30 days ago</span><span>Today</span></div>' +
-      '<div class="ed-explain" style="margin-top:10px"><i class="fa-solid fa-circle-info"></i> Demo numbers. On the site these come from the image-generation log.</div>' +
-      '</div><div class="modal-actions"><button class="btn close">Close</button></div>' });
-    IW.$('.close', layer.box).onclick = function () { layer.close(); };
+    function draw() {
+      // #integrate NEW style_stats(listing, include_own), like get_creator_stats_for_uuid.
+      var st = IW.server.call('style_stats', l.id, includeOwn);
+      var head = '<div class="modal-title" style="font-size:26px">Stats</div>' +
+        '<div class="dialog-body"><div class="st-head"><b>' + esc(l.name) + '</b> <span class="muted">' + IW.fmtVersion(l.version) + ' &middot; ' + IW.modelById(l.model).name +
+        ' &middot; Published ' + IW.fmtDate(l.publishedAt) + '</span></div>' +
+        '<label class="checkline own-toggle"><input type="checkbox" class="inc-own"' + (includeOwn ? ' checked' : '') + '> Include my own use of this style</label>';
+      var body;
+      if (!st.unlocked) {
+        // Same privacy threshold and wording as WorldStats.
+        body = '<div class="st-locked"><i class="fa-solid fa-lock"></i><div><b>Unlocks at ' + st.threshold + ' players</b>' +
+          '<div>This style has ' + st.players + ' of ' + st.threshold + ' unique players so far. Once a ' + st.threshold + 'th player draws with it, you’ll see its stats here.</div></div></div>';
+      } else {
+        var daily = st.daily, max = Math.max.apply(null, daily);
+        var W = 620, H = 150, bw = W / daily.length;
+        var bars = daily.map(function (v, i) {
+          var h = Math.max(2, (v / max) * (H - 24));
+          return '<rect x="' + (i * bw + 2).toFixed(1) + '" y="' + (H - h).toFixed(1) + '" width="' + (bw - 4).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2"><title>Day ' + (i + 1) + ': ' + v + ' pictures</title></rect>';
+        }).join('');
+        var fv = st.foundVia, fvTotal = Object.keys(fv).reduce(function (a, k) { return a + fv[k]; }, 0) || 1;
+        body = '<div class="st-grid">' +
+          tile('fa-heart', 'Likes', IW.fmtNum(l.likes), 'Players who liked it') +
+          tile('fa-plus', 'Added to libraries', IW.fmtNum(l.adds), 'Players who added it to their styles') +
+          tile('fa-earth-americas', 'Worlds using it', IW.fmtNum(l.worldUses), 'Worlds with this as their default style') +
+          tile('fa-image', 'Images generated', IW.fmtNum(st.images), 'Pictures drawn with this style') +
+          tile('fa-coins', 'Credits spent', IW.fmtNum(st.images * st.cost), 'Images generated × ' + st.cost + ' credits (' + IW.modelById(l.model).name + ')') +
+          tile('fa-users', 'Unique players', IW.fmtNum(st.players), 'Different players who generated a picture with it') +
+          tile('fa-rotate', 'Avg. generations per turn', st.turns ? (st.images / st.turns).toFixed(2) : '–', 'Pictures per story turn. Close to 1 means players usually keep the first picture; higher means they regenerate to get one they like.') +
+          '</div>' +
+          '<div class="st-chart-h">Images generated per day <span class="muted">(last 30 days)</span></div>' +
+          '<svg class="st-chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' + bars + '</svg>' +
+          '<div class="st-axis"><span>30 days ago</span><span>Today</span></div>' +
+          // NEW: where players found it (style_library.route), like worlds' found-via.
+          '<div class="st-chart-h">Found via <span class="new-badge">New</span></div>' +
+          '<div class="found-via">' + Object.keys(ROUTE_NAMES).map(function (k) {
+            var n = fv[k] || 0, pct = Math.round(n / fvTotal * 100);
+            return '<div class="fv-row"><span>' + ROUTE_NAMES[k] + '</span><div class="fv-bar"><div style="width:' + pct + '%"></div></div><span>' + IW.fmtNum(n) + ' <span class="muted">(' + pct + '%)</span></span></div>';
+          }).join('') + '</div>';
+      }
+      layer.box.innerHTML = head + body +
+        '<div class="ed-explain" style="margin-top:10px"><i class="fa-solid fa-circle-info"></i> Demo numbers. On the site these come from the image-generation log.</div>' +
+        '</div><div class="modal-actions"><button class="btn close">Close</button></div>';
+      IW.$('.close', layer.box).onclick = function () { layer.close(); };
+      IW.$('.inc-own', layer.box).onchange = function (e) { includeOwn = e.target.checked; draw(); };
+    }
+    draw();
   }
+
 })(window.IW);

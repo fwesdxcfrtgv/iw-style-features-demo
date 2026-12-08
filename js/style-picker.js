@@ -13,10 +13,16 @@
      • A new last group, TOP COMMUNITY STYLES: the 10 highest-Trending
        community styles. They can be previewed, applied, added or customized
        straight from here without visiting Community styles.
-     • ONE row of image-model chips sits at the top, under the search box,
-       and filters every group at once (Your, Imported, Standard and Top
-       community styles). It adds an "All models" chip. With a model picked,
-       Top community styles is the top 10 for that model.
+     • TWO model filters ("best of both", agreed 2026-12-07). Your styles
+       sit in their own box with their own filter; every other group
+       (Imported, Standard, Top community) shares a second filter below.
+       Your library therefore never empties because of the general filter
+       (the live picker's IS-18 worry), but can still be narrowed on purpose.
+       Both rows copy the live chips: Manticore, Wyvern, then a
+       "Niche models ▾" dropdown for the rest, plus an "All models" chip.
+       With a model picked, Top community styles is the top 10 for it.
+     • The green ↑ on an imported style asks straight away: take the new
+       version as a replacement, or add it as a separate copy.
      • Author names link to the author's profile.
    Everything else (layout, groups, model chips, sample picker, preview, card
    menus) copies the live picker so the screenshots read as the real thing.
@@ -38,12 +44,40 @@
   var esc = IW.esc;
   var lib = IW.lib;
 
-  var pickerState = { sample: 'Knight', model: 'gryphon', search: '', folded: {} };
+  // model: the filter for every group except Your styles; myModel: Your styles.
+  var pickerState = { sample: 'Knight', model: 'all', myModel: 'all', search: '', folded: {} };
 
   // #help The model chips filter in the browser, as on the site (its
   //       picker_payload sends every model's styles for exactly this reason).
   //       "Top" = the same Trending score Community styles sorts by.
-  function modelOk(s) { return pickerState.model === 'all' || s.model === pickerState.model; }
+  function modelOk(s, key) { var m = pickerState[key || 'model']; return m === 'all' || s.model === m; }
+
+  // ---------------------------------------------------------------------------
+  // Model chips, as on the live picker: Manticore, Wyvern, "Niche models ▾".
+  // Shared with Community styles. `current` is a model id or 'all'.
+  // #integrate EXISTING the picker's chip row (anvil-role-style-model-chips);
+  //       the niche list is image_model rows not shown as chips.
+  // ---------------------------------------------------------------------------
+  IW.modelChipsHtml = function (current, key, label, allLabel) {
+    var niche = IW.NICHE_MODELS.find(function (m) { return m.id === current; });
+    return '<div class="model-chips" data-chips="' + key + '">' + (label ? '<span class="lbl">' + label + '</span>' : '') +
+      '<button class="chip' + (current === 'all' ? ' on' : '') + '" data-model="all">' + (allLabel || 'All models') + '</button>' +
+      IW.MAIN_MODELS.map(function (m) {
+        return '<button class="chip' + (m.id === current ? ' on' : '') + '" data-model="' + m.id + '">' + m.name + '</button>';
+      }).join('') +
+      '<button class="chip niche' + (niche ? ' on' : '') + '" data-niche="1">' + (niche ? niche.name : 'Niche models') +
+      ' <i class="fa-solid fa-caret-down"></i></button></div>';
+  };
+  IW.wireModelChips = function (root, key, onPick) {
+    var row = IW.$('[data-chips="' + key + '"]', root);
+    if (!row) return;
+    IW.$$('[data-model]', row).forEach(function (c) { c.onclick = function () { onPick(c.getAttribute('data-model')); }; });
+    IW.$('[data-niche]', row).onclick = function (e) {
+      IW.popMenu(e.currentTarget, IW.NICHE_MODELS.map(function (m) {
+        return { label: m.name + (m.label ? ' <span class="muted">· ' + m.label + '</span>' : ''), icon: 'fa-image', run: function () { onPick(m.id); } };
+      }));
+    };
+  };
 
   // #integrate EXISTING apply path (see server.js apply_style).
   IW.applyStyle = function (s) {
@@ -92,7 +126,8 @@
 
     function group(key, title, list, kind, extraHead, tail, note) {
       var folded = pickerState.folded[key];
-      list = list.filter(modelOk);
+      var mKey = kind === 'own' ? 'myModel' : 'model';
+      list = list.filter(function (s) { return modelOk(s, mKey); });
       var shown = list.filter(matches);
       var html = '<div class="style-group-h"><i class="fa-solid ' + (folded ? 'fa-chevron-right' : 'fa-chevron-down') + ' fold" data-fold="' + key + '"></i>' + title +
         (kind === 'imported' && list.length ? ' <span class="count">(' + list.length + ')</span>' : '') +
@@ -102,7 +137,7 @@
       if (!shown.length && !tail) {
         return html + '<div class="empty-note">' + (pickerState.search ? 'No matches.' : (kind === 'imported' && !payload.library.length
           ? 'Styles you add from <a data-go="#/styles">Community styles</a> appear here. They stay linked to their author, so you’ll see when there’s a new version.'
-          : pickerState.model !== 'all' ? 'No ' + IW.modelById(pickerState.model).name + ' styles here. Pick another model above.' : 'None yet.')) + '</div>';
+          : pickerState[mKey] !== 'all' ? 'No ' + IW.modelById(pickerState[mKey]).name + ' styles here. Pick another model above.' : 'None yet.')) + '</div>';
       }
       return html + '<div class="style-gallery">' + shown.map(function (s) { return card(s, kind, list.indexOf(s)); }).join('') + (pickerState.search ? '' : (tail || '')) + '</div>';
     }
@@ -110,12 +145,7 @@
     function render() {
       payload = IW.server.call('picker_payload', pickerState.model);
       var cur = lib.findAny(payload.currentStyleId);
-      // One model filter for every group (see header).
-      var chips = '<div class="model-chips picker-models"><span class="lbl">Image model</span>' +
-        '<button class="chip' + (pickerState.model === 'all' ? ' on' : '') + '" data-model="all">All models</button>' +
-        IW.MODELS.map(function (m) {
-          return '<button class="chip' + (m.id === pickerState.model ? ' on' : '') + '" data-model="' + m.id + '">' + m.name + '</button>';
-        }).join('') + '</div>';
+      // Two model filters (see header).
       var newCard = '<div class="new-card" data-new="1"><i class="fa-solid fa-plus"></i>Create a new style</div>';
       var topNote = 'Trending &middot; ' + (pickerState.model === 'all' ? 'all models' : IW.modelById(pickerState.model).name);
       var sel = lib.findAny(selectedId);
@@ -131,12 +161,17 @@
         '<div class="style-list-well">' +
           '<div class="picker-toolbar"><input class="field search" placeholder="Search styles" value="' + esc(pickerState.search) + '">' +
           '<button class="sample-select"><i class="fa-regular fa-image"></i>Sample image: ' + pickerState.sample + ' <i class="fa-solid fa-caret-down" style="font-size:11px"></i></button></div>' +
-          chips +
-          group('own', 'Your styles', payload.mine, 'own', '', newCard) +
-          group('imported', 'Imported styles <span class="new-badge">New</span>', payload.library, 'imported') +
-          group('standard', 'Standard styles', payload.standard, 'standard') +
-          group('top', 'Top community styles <span class="new-badge">New</span>', payload.top, 'community',
-            '<div class="top-more">The ' + payload.topN + ' trending styles right now. <a data-go="#/styles">Browse all community styles</a></div>', '', topNote) +
+          '<div class="picker-area mine-area">' +
+            '<div class="area-head"><span class="area-title">Your library</span>' + IW.modelChipsHtml(pickerState.myModel, 'mine', 'Model') + '</div>' +
+            group('own', 'Your styles', payload.mine, 'own', '', newCard) +
+          '</div>' +
+          '<div class="picker-area other-area">' +
+            '<div class="area-head"><span class="area-title">Other styles</span>' + IW.modelChipsHtml(pickerState.model, 'other', 'Model') + '</div>' +
+            group('imported', 'Imported styles <span class="new-badge">New</span>', payload.library, 'imported') +
+            group('standard', 'Standard styles', payload.standard, 'standard') +
+            group('top', 'Top community styles <span class="new-badge">New</span>', payload.top, 'community',
+              '<div class="top-more">The ' + payload.topN + ' trending styles right now. <a data-go="#/styles">Browse all community styles</a></div>', '', topNote) +
+          '</div>' +
         '</div>' +
         '<div class="modal-actions"><button class="btn plain cancel">Cancel</button>' +
         '<button class="btn primary go"' + (sel ? '' : ' disabled') + '>' + (mode === 'select' ? 'Select style' : 'Apply style') + '</button></div>';
@@ -164,7 +199,7 @@
         items.push({ label: 'Edit', icon: 'fa-pen', run: function () { IW.openEditor(s, { onSaved: rerender }); } });
         items.push({ label: 'Duplicate', icon: 'fa-clone', run: function () { lib.customize(s); IW.toast('Duplicated'); rerender(); } });
         // #integrate EXISTING services.style_share_dialogs.share_style.
-        items.push({ label: 'Share style', icon: 'fa-share', run: function () { IW.server.call('start_share', s.id); IW.toast('Share link copied (demo)', 'fa-link'); } });
+        items.push({ label: 'Share style', icon: 'fa-share', run: function () { IW.openShare(s); } });
         items.push(s.publishedId
           ? { label: 'Manage published', icon: 'fa-globe', run: function () { location.hash = '#/my-styles'; } }
           : { label: 'Publish…', icon: 'fa-upload', cls: 'on', run: function () { IW.openEditor(s, { onSaved: rerender }); IW.toast('Check the Publishing section at the bottom of the editor', 'fa-arrow-down'); } });
@@ -192,7 +227,7 @@
       } else if (kind === 'community') {
         items.push({ label: 'View details', icon: 'fa-file-lines', run: function () { IW.openViewer(s, { onChange: rerender }); } });
         if (!lib.inLibrary(s.id)) items.push({ label: 'Add to your styles', icon: 'fa-plus', run: function () {
-          lib.addToLibrary(s); IW.toast('Added “' + esc(s.name) + '” to your Imported styles', 'fa-plus'); rerender();
+          lib.addToLibrary(s, 'picker'); IW.toast('Added “' + esc(s.name) + '” to your Imported styles', 'fa-plus'); rerender();
         } });
         items.push({ label: 'Customize', icon: 'fa-copy', run: function () { var c = lib.customize(s); rerender(); IW.openEditor(c, { onSaved: rerender }); } });
       } else {
@@ -253,9 +288,8 @@
       IW.$$('[data-fold]', box).forEach(function (f) {
         f.onclick = function () { var k = f.getAttribute('data-fold'); pickerState.folded[k] = !pickerState.folded[k]; rerender(); };
       });
-      IW.$$('[data-model]', box).forEach(function (c) {
-        c.onclick = function () { pickerState.model = c.getAttribute('data-model'); rerender(); };
-      });
+      IW.wireModelChips(box, 'mine', function (m) { pickerState.myModel = m; rerender(); });
+      IW.wireModelChips(box, 'other', function (m) { pickerState.model = m; rerender(); });
       var nc = IW.$('[data-new]', box);
       if (nc) nc.onclick = function () { IW.newStyle(function () { rerender(); }); };
       IW.$$('.style-card', box).forEach(function (c) {
@@ -264,7 +298,8 @@
         c.addEventListener('click', function (e) {
           if (e.target.closest('.card-menu-btn')) { e.stopPropagation(); menuFor(s, kind, e.target.closest('.card-menu-btn')); return; }
           if (e.target.closest('.zoom')) { openPreview(s); return; }
-          if (e.target.closest('.mini-badge.upd')) { IW.openViewer(s, { onChange: rerender }); return; }
+          // The ↑ icon asks right away: replacement or separate copy.
+          if (e.target.closest('.mini-badge.upd')) { e.stopPropagation(); IW.updateImported(s).then(rerender); return; }
           selectedId = s.id; rerender();
         });
         c.addEventListener('dblclick', function () { choose(s); });
