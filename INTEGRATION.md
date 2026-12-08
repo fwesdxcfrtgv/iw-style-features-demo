@@ -199,7 +199,7 @@ The demo function in [js/server.js](js/server.js) with the same name shows exact
 - `ImageStyle.start_draft_preview`, which draws and charges for editor previews.
 - `ImageStyle.start_share` / `style_share_dialogs.share_style`. Style share links already exist, and they already give the receiver "an independent copy" that later changes don't touch: the same model as Imported styles. **Publishing is a public version of a share link**, so the `images.style_sharing` pipeline (`start_style_share`, `shared_style_detail`, `add_shared_style`) is the natural base for `publish_style` and `add_style_to_library`.
 - `ImageStyle.add_shared_style`, whose copying code `add_style_to_library` can share.
-- **The style-judging system** (`/judge-styles`, `judge_styles_start` / `judge_styles_answer`, server `style_judging` and `style_competition`). It already asks players for 1–5 stars, **consistency** judgements and pairwise preferences, and allows one vote per account. Build the Ratings feature on it (its vote storage and one-vote rules) rather than as a separate system.
+- **The style-judging system** (`/judge-styles`, `judge_styles_start` / `judge_styles_answer`, server `style_judging` and `style_competition`). It already asks players for 1–5 stars, **consistency** judgements and pairwise preferences, and allows one vote per account. Build the Ratings feature on it (its vote storage and one-vote rules) rather than as a separate system. Seen live: the page is blind ("you won't see who made which style") and has five question kinds: `single` and `set` (1–5 stars for one picture or a set of three), `consistency` (four pictures: "How consistent is the art style across these pictures?"), and `pair` / `pair_set` (which of two styles, on one scene or two). The demo's in-library star ratings can be the visible side, while published styles also enter the blind judging pool for an unbiased score.
 - `CommunityWorld` favourites, for the heart on world rows.
 - `submit_world_report` and `services.report_flows`, as the pattern for style reports.
 
@@ -421,6 +421,12 @@ Each step is usable on its own.
 8. **Stats**, once the generation log records the style.
 
 ---
+
+### 6.x Notes from the live site
+
+- The in-game "View/modify image instructions" → Edit details → Save calls `updateCharacterAndImageInfoAndRegenerateImages(subject, {isACharacter, imagePromptInfo:{illustrationAppearance, illustrationClothing, illustrationExpression, illustrationSetting}, …}, turnNumber)`. The Bulk Tester's per-slot prompts have the same shape, so its picture requests can reuse this structure.
+- Turn pictures are 4 credits each, and the site's own Illustration options say "Images are much cheaper than text".
+- The site has two more style systems besides image styles: **comic styles** in Comic Maker (a reference picture plus an "ART STYLE:" sentence; players can save their own with `comic_save_style`) and **video director styles** (Drama, Action, Heroic, Epic, Musical, Horror, Noir, Comedy, Custom). Community Styles is designed for image styles, but its listing, library, tags and ratings model could later carry these too.
 
 ## 13. Open product decisions
 
